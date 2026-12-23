@@ -233,6 +233,11 @@ public final class Localizer: ObservableObject {
         "Permission denied": "Không đủ quyền",
         "Operation timed out": "Hết thời gian chờ",
         "Network error": "Lỗi mạng",
+        "The cloud provider did not respond in time. Check your connection and try again.":
+            "Nhà cung cấp đám mây không phản hồi kịp. Hãy kiểm tra kết nối và thử lại.",
+        "Could not find your OneDrive. Make sure OneDrive is set up for this Microsoft account and try again.":
+            "Không tìm thấy OneDrive của bạn. Hãy chắc chắn tài khoản Microsoft đã kích hoạt OneDrive rồi thử lại.",
+        "The sync engine returned no result.": "Bộ máy đồng bộ không trả về kết quả.",
         "Sign-in cancelled": "Đã huỷ đăng nhập",
         "Sign-in failed": "Đăng nhập thất bại",
         "Not connected": "Chưa kết nối",

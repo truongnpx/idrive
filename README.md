@@ -134,7 +134,7 @@ cd idrive
 # Ứng dụng cho kiến trúc máy đang dùng -> dist/iDrive.app
 make app
 
-# Hoặc bản universal + DMG -> dist/iDrive-1.0.0.dmg
+# Hoặc bản universal + DMG -> dist/iDrive-1.0.1.dmg
 make release
 
 # Mở thử
@@ -158,7 +158,7 @@ Biến môi trường hữu ích cho `scripts/build-app.sh`:
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `VERSION` | `1.0.0` | `CFBundleShortVersionString` |
+| `VERSION` | `1.0.1` | `CFBundleShortVersionString` |
 | `BUILD_NUMBER` | `1` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Đường dẫn đầu ra |
 | `RCLONE_BIN` | `Vendor/rclone` | Tệp rclone đem nhúng |
@@ -255,9 +255,9 @@ Nếu bạn có tài khoản Apple Developer:
 # Ký bằng Developer ID + hardened runtime, rồi notarize DMG
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.0.dmg \
+xcrun notarytool submit dist/iDrive-1.0.1.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.0.dmg
+xcrun stapler staple dist/iDrive-1.0.1.dmg
 ```
 
 Với quy trình phát hành tự động, hãy thêm bước ký/notarize trước bước tạo DMG trong `.github/workflows/release.yml` (hoặc mở issue để tác giả bổ sung job tùy chọn bằng secrets).
@@ -315,8 +315,8 @@ swift test
 ### Phát hành phiên bản mới
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 Workflow **Release** (`.github/workflows/release.yml`) sẽ:

@@ -149,13 +149,12 @@ public actor RcloneEngine {
     }
 
     public func createRemote(name: String, type: String, params: [String: String]) async throws {
-        let binary = try requireBinary()
         var args = baseArgs() + ["config", "create", name, type]
         for key in params.keys.sorted() {
             guard let value = params[key], !value.isEmpty else { continue }
             args.append("\(key)=\(value)")
         }
-        let result = try await Shell.run(binary, args)
+        let result = try await runConfigCommand(args)
         guard result.succeeded else {
             throw EngineError.backend(Self.friendly(result))
         }
@@ -163,15 +162,46 @@ public actor RcloneEngine {
     }
 
     public func updateRemote(name: String, params: [String: String]) async throws {
-        let binary = try requireBinary()
         var args = baseArgs() + ["config", "update", name]
         for key in params.keys.sorted() {
             guard let value = params[key], !value.isEmpty else { continue }
             args.append("\(key)=\(value)")
         }
-        let result = try await Shell.run(binary, args)
+        let result = try await runConfigCommand(args)
         guard result.succeeded else { throw EngineError.backend(Self.friendly(result)) }
         secureConfigFile()
+    }
+
+    /// `rclone config create/update` normally finishes as soon as the token is
+    /// written. On some accounts (notably OneDrive with phantom drives) it can
+    /// fall into an endless interactive prompt loop when stdin is closed, so
+    /// every config command runs under a hard deadline.
+    private func runConfigCommand(_ args: [String], timeout: TimeInterval = 75) async throws -> ShellResult {
+        let binary = try requireBinary()
+        let task: ShellTask
+        do {
+            task = try ShellTask(executable: binary, arguments: args)
+        } catch {
+            throw EngineError.backend(error.localizedDescription)
+        }
+        do {
+            try task.start()
+        } catch {
+            throw EngineError.backend(error.localizedDescription)
+        }
+        return try await withThrowingTaskGroup(of: ShellResult.self) { group in
+            group.addTask { try await task.wait() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                task.terminate()
+                throw EngineError.backend("The cloud provider did not respond in time. Check your connection and try again.")
+            }
+            guard let first = try await group.next() else {
+                throw EngineError.backend("The sync engine returned no result.")
+            }
+            group.cancelAll()
+            return first
+        }
     }
 
     public func deleteRemote(name: String) async {

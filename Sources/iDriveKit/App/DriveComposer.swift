@@ -166,13 +166,26 @@ public final class DriveComposer: ObservableObject {
         phase = .creating
         defer { phase = .idle }
 
+        // OneDrive: work out the real drive ID from Microsoft Graph so rclone
+        // doesn't auto-select a broken phantom drive and loop forever.
+        if provider.id == "onedrive", let token {
+            guard let driveID = await OneDriveResolver.resolveDriveID(tokenBlob: token) else {
+                errorMessage = Localizer.shared.t(
+                    "Could not find your OneDrive. Make sure OneDrive is set up for this Microsoft account and try again."
+                )
+                return nil
+            }
+            params["config_driveid"] = driveID
+            params["config_drive_ok"] = "true"
+        }
+
         let cleanRoot = rootPath.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
 
         if let existing {
             do {
                 try await engine.updateRemote(name: existing.remoteName, params: params)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = Localizer.shared.t(error.localizedDescription)
                 return nil
             }
             var updated = existing
@@ -187,7 +200,7 @@ public final class DriveComposer: ObservableObject {
         do {
             try await engine.createRemote(name: remoteName, type: provider.rcloneType, params: params)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Localizer.shared.t(error.localizedDescription)
             return nil
         }
 

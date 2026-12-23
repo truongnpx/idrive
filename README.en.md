@@ -133,7 +133,7 @@ cd idrive
 # App for the current architecture -> dist/iDrive.app
 make app
 
-# Or universal app + DMG -> dist/iDrive-1.0.0.dmg
+# Or universal app + DMG -> dist/iDrive-1.0.1.dmg
 make release
 
 # Try it
@@ -146,7 +146,7 @@ open dist/iDrive.app
 | `make universal` | Download both arm64 + amd64 and `lipo` them into a universal rclone |
 | `make app` | Build `dist/iDrive.app` for the host |
 | `make app-universal` | Build a universal `dist/iDrive.app` |
-| `make dmg` | Package `dist/iDrive-1.0.0.dmg` from the app |
+| `make dmg` | Package `dist/iDrive-1.0.1.dmg` from the app |
 | `make release` | Universal app + DMG in one go |
 | `make test` | Run the 19 tests (`swift-testing`) |
 | `make clean` | Remove `.build/`, `dist/`, generated icon |
@@ -155,7 +155,7 @@ Useful environment variables for `scripts/build-app.sh`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VERSION` | `1.0.0` | `CFBundleShortVersionString` |
+| `VERSION` | `1.0.1` | `CFBundleShortVersionString` |
 | `BUILD_NUMBER` | `1` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Output bundle path |
 | `RCLONE_BIN` | `Vendor/rclone` | rclone binary to embed |
@@ -249,9 +249,9 @@ With an Apple Developer account:
 ```bash
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.0.dmg \
+xcrun notarytool submit dist/iDrive-1.0.1.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.0.dmg
+xcrun stapler staple dist/iDrive-1.0.1.dmg
 ```
 
 For automated releases, add a signing/notarization step before the DMG step in `.github/workflows/release.yml` (or open an issue so an optional secrets-based job can be added).
@@ -305,8 +305,8 @@ docs/                            ARCHITECTURE.md, screenshots/
 ### Releasing
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 The **Release** workflow (`.github/workflows/release.yml`) will:

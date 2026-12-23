@@ -91,6 +91,7 @@ Volume names are sanitised (`/` → `-`, leading dots stripped, empty → "Drive
 `ProviderCatalog` (`Models/Provider.swift`) declares 12 providers with their rclone type, OAuth or field-based auth, fixed parameters (`scope=drive`, `drive_type=personal`, `vendor=nextcloud`…), and docs link.
 
 - **OAuth providers** use `rclone authorize <type> [clientID clientSecret] --config <conf>` via `RcloneEngine.authorize`. rclone prints an authorization URL, opens the browser, waits for the callback and prints the resulting token JSON. `RcloneEngine.authorize` streams the output to `DriveComposer` for status display, has a 10-minute timeout, and can be cancelled (the process is terminated). `parseToken(from:)` extracts the token; `DriveComposer.submit()` then writes it with `rclone config create <name> <type> token=… <params>` and, for Google Drive / OneDrive with a custom app, `client_id` / `client_secret`.
+- **OneDrive drive selection**: rclone's `config create` flow asks which drive to use and silently selects the first entry from Microsoft Graph `/me/drives` when stdin is closed. Some Microsoft accounts list unreachable phantom drives first (SharePoint-style `b!…` IDs), which makes rclone retry forever and the add-drive sheet stay on “Creating…”. `OneDriveResolver` therefore queries Graph directly (`/me/drive`, falling back to valid roots from `/me/drives`) and passes the working ID as `config_driveid=…` (plus `config_drive_ok=true`) for both create and update. `RcloneEngine.runConfigCommand` additionally puts a 75-second deadline on every `rclone config create/update` call and terminates the process on timeout, so a stuck engine can never hang the UI indefinitely.
 - **Field providers** simply collect values and pass them as `key=value` pairs to `rclone config create`.
 - Remote names are generated as `idrive-<provider-id>-<4 hex>` and kept separate from the display name, so renaming a drive does not touch `rclone.conf`.
 - `rclone.conf` is written by rclone; `RcloneEngine.secureConfigFile()` sets permissions to `0600`.
@@ -158,9 +159,9 @@ Files (all under `~/Library/Application Support/iDrive/`): `drives.json`, `setti
 
 ## Tests
 
-`Tests/iDriveKitTests/CoreTests.swift` (17 tests) and `ShellTests.swift` (2 tests) use `swift-testing` because `XCTest` is not available in a Command-Line-Tools-only install (the package is declared in `Package.swift` as a test-only dependency).
+`Tests/iDriveKitTests/CoreTests.swift` (17 tests), `ShellTests.swift` (2 tests) and `OneDriveResolverTests.swift` (4 tests; the live Graph check only runs when `IDRIVE_TEST_ONEDRIVE_TOKEN` is set) use `swift-testing` because `XCTest` is not available in a Command-Line-Tools-only install (the package is declared in `Package.swift` as a test-only dependency).
 
-Coverage: OAuth token parsing and fallback, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats decoding, remote target path joining, volume-name sanitising, unique mount path against existing files/dirs, version comparison, bandwidth formatting, settings round-trip and tolerant decoding, provider catalog integrity, breadcrumbs, localisation fallback, transfer finish states, cache-mode coverage, and real process execution (`/bin/echo`, `rclone version`).
+Coverage: OAuth token parsing and fallback, OneDrive drive-ID token parsing and candidate ordering, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats decoding, remote target path joining, volume-name sanitising, unique mount path against existing files/dirs, version comparison, bandwidth formatting, settings round-trip and tolerant decoding, provider catalog integrity, breadcrumbs, localisation fallback, transfer finish states, cache-mode coverage, and real process execution (`/bin/echo`, `rclone version`).
 
 ## Build and release
 

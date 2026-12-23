@@ -6,7 +6,7 @@
 #   scripts/build-app.sh --debug      # debug build (faster, for development)
 #
 # Environment:
-#   VERSION       CFBundleShortVersionString (default 1.0.0)
+#   VERSION       CFBundleShortVersionString (default 1.0.1)
 #   BUILD_NUMBER  CFBundleVersion            (default 1)
 #   RCLONE_BIN    explicit rclone binary to embed (optional)
 #   APP_PATH      output path (default dist/iDrive.app)
@@ -25,8 +25,8 @@ for arg in "$@"; do
   esac
 done
 
-VERSION="${VERSION:-1.0.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-1}"
+VERSION="${VERSION:-1.0.1}"
+BUILD_NUMBER="${BUILD_NUMBER:-2}"
 APP_PATH="${APP_PATH:-$ROOT/dist/iDrive.app}"
 APP_NAME="iDrive"
 MIN_MACOS="13.0"
