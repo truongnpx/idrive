@@ -7,6 +7,7 @@ public struct AddDriveSheet: View {
 
     @StateObject private var composer: DriveComposer
     @UIState private var showAdvanced = false
+    @UIState private var showCustomClient = false
     private let existing: Drive?
 
     public init(engine: RcloneEngine, settings: AppSettings, existing: Drive? = nil, takenNames: [String] = []) {
@@ -41,6 +42,12 @@ public struct AddDriveSheet: View {
         }
         .frame(width: existing == nil ? 860 : 620, height: 620)
         .interactiveDismissDisabled(composer.isBusy)
+        .onDisappear {
+            // Closing the sheet must always stop the OAuth helper; otherwise
+            // it keeps holding rclone's sign-in port (53682) and blocks any
+            // later sign-in (including Google Drive).
+            composer.cancelSignIn()
+        }
     }
 
     private var header: some View {
@@ -192,6 +199,7 @@ public struct AddDriveSheet: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.accent)
+                        .disabled(!composer.canSignIn)
                         Spacer()
                     }
                 }
@@ -203,20 +211,23 @@ public struct AddDriveSheet: View {
                         .lineLimit(2)
                 }
 
-                if case .oauth(let allowsCustom) = composer.provider.auth, allowsCustom {
-                    DisclosureGroup(isExpanded: $composer.useCustomClient) {
+                if composer.provider.id == "drive" {
+                    googleOAuthClientSection
+                } else if case .oauth(let allowsCustom) = composer.provider.auth, allowsCustom {
+                    DisclosureGroup(isExpanded: $showCustomClient) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(loc.t("Use your own OAuth app (optional)"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                            TextField(loc.t("Client ID"), text: $composer.clientID)
-                                .textFieldStyle(.roundedBorder)
-                            SecureField(loc.t("Client secret"), text: $composer.clientSecret)
-                                .textFieldStyle(.roundedBorder)
+                            Toggle(loc.t("Use my own OAuth client (optional)"), isOn: $composer.useCustomClient)
+                                .font(.system(size: 11))
+                            if composer.useCustomClient {
+                                TextField(loc.t("Client ID"), text: $composer.clientID)
+                                    .textFieldStyle(.roundedBorder)
+                                SecureField(loc.t("Client secret"), text: $composer.clientSecret)
+                                    .textFieldStyle(.roundedBorder)
+                            }
                         }
                         .padding(.top, 6)
                     } label: {
-                        Text(loc.t("Advanced"))
+                        Text(loc.t("Use your own OAuth app (optional)"))
                             .font(.system(size: 11))
                     }
                 }
@@ -248,6 +259,58 @@ public struct AddDriveSheet: View {
         )
     }
 
+    private var googleOAuthClientSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.warning)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(loc.t("Google limits sign-ins through rclone's shared client. Use your own free Google Cloud OAuth client (Desktop app)."))
+                        .font(.system(size: 11, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(loc.t("1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret below."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link(destination: URL(string: "https://console.cloud.google.com/apis/credentials")!) {
+                        Label(loc.t("Open Google Cloud Console"), systemImage: "arrow.up.right.square")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                }
+            }
+
+            Toggle(loc.t("Use my own OAuth client"), isOn: $composer.useCustomClient)
+                .font(.system(size: 11, weight: .medium))
+
+            if composer.useCustomClient {
+                TextField(loc.t("Client ID"), text: $composer.clientID)
+                    .textFieldStyle(.roundedBorder)
+                SecureField(loc.t("Client secret"), text: $composer.clientSecret)
+                    .textFieldStyle(.roundedBorder)
+                if !composer.customClientReady {
+                    Text(loc.t("Enter both the Client ID and Client secret to sign in."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.warning)
+                }
+            } else {
+                Text(loc.t("The shared client may fail with “This app has reached its sign-in rate limit”."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.warning)
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Theme.warning.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.warning.opacity(0.25), lineWidth: 1)
+        )
+    }
+
     private func binding(for field: ProviderField) -> Binding<String> {
         Binding(
             get: { composer.values[field.id] ?? "" },
@@ -272,8 +335,11 @@ public struct AddDriveSheet: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button(loc.t("Cancel")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
+            Button(loc.t("Cancel")) {
+                composer.cancelSignIn()
+                dismiss()
+            }
+            .keyboardShortcut(.cancelAction)
             Button(existing == nil ? loc.t("Create drive") : loc.t("Save")) {
                 Task { await submit() }
             }

@@ -271,6 +271,51 @@ public final class Localizer: ObservableObject {
         "Host": "Máy chủ",
         "Port": "Cổng",
         "Business": "Doanh nghiệp",
+
+        // Finder integration
+        "Show drives in Finder": "Hiển thị ổ đĩa trong Finder",
+        "Mount under /Volumes/iDrive so Finder lists each drive as a real volume. One-time administrator approval is required.":
+            "Gắn ổ đĩa dưới /Volumes/iDrive để Finder liệt kê mỗi ổ đĩa như một ổ đĩa thật. Chỉ cần cấp quyền quản trị một lần.",
+        "Enable Finder integration": "Bật tích hợp Finder",
+        "Not now": "Để sau",
+        "Finder shows drives mounted here under Locations.":
+            "Finder sẽ hiển thị các ổ đĩa gắn ở đây trong mục Vị trí.",
+        "The drive is not mounted yet.": "Ổ đĩa chưa được kết nối.",
+
+        // Sign-in recovery
+        "Another sign-in is still open. Close it and try again.":
+            "Một cửa sổ đăng nhập khác vẫn đang mở. Hãy đóng nó và thử lại.",
+        "Sign-in timed out. Please try again.": "Hết thời gian đăng nhập. Hãy thử lại.",
+        "Sign-in timed out": "Hết thời gian đăng nhập",
+        "Port 53682 is already in use by another app. Close it and try again.":
+            "Cổng 53682 đang bị ứng dụng khác chiếm dụng. Hãy đóng ứng dụng đó và thử lại.",
+        "Could not read the sign-in token. Please try again.":
+            "Không đọc được mã đăng nhập. Hãy thử lại.",
+        "The drive did not finish mounting in time. Check your connection and try again.":
+            "Ổ đĩa không kết nối xong trong thời gian cho phép. Hãy kiểm tra kết nối và thử lại.",
+        "The sign-in for this drive has expired. Open the drive and sign in again.":
+            "Phiên đăng nhập của ổ đĩa này đã hết hạn. Hãy mở ổ đĩa và đăng nhập lại.",
+        "Network error. Check your connection and try again.":
+            "Lỗi mạng. Hãy kiểm tra kết nối và thử lại.",
+        "The sync engine stopped immediately.": "Bộ máy đồng bộ dừng ngay khi khởi động.",
+        "The volume was disconnected.": "Ổ đĩa đã bị ngắt kết nối.",
+
+        // Google Drive OAuth client setup
+        "Google limits sign-ins through rclone's shared client. Use your own free Google Cloud OAuth client (Desktop app).":
+            "Google giới hạn đăng nhập qua client dùng chung của rclone. Hãy dùng OAuth client miễn phí của riêng bạn trên Google Cloud (loại Desktop app).",
+        "1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret below.":
+            "1. Bật Google Drive API trong Google Cloud Console.\n2. Cấu hình màn hình đồng ý OAuth (External), thêm chính bạn làm người dùng thử hoặc xuất bản ứng dụng.\n3. Tạo OAuth client ID → Desktop app, rồi dán Client ID và secret vào bên dưới.",
+        "Open Google Cloud Console": "Mở Google Cloud Console",
+        "Use my own OAuth client": "Dùng OAuth client riêng của tôi",
+        "Use my own OAuth client (optional)": "Dùng OAuth client riêng của tôi (tùy chọn)",
+        "Enter both the Client ID and Client secret to sign in.":
+            "Nhập đầy đủ Client ID và Client secret để đăng nhập.",
+        "The shared client may fail with “This app has reached its sign-in rate limit”.":
+            "Client dùng chung có thể báo lỗi “Ứng dụng này đã đạt giới hạn tốc độ đăng nhập”.",
+        "Google Drive rate-limited rclone's shared sign-in client. Turn on “Use my own OAuth client” and enter a Google Cloud Desktop app Client ID and secret.":
+            "Google Drive đã giới hạn tốc độ client đăng nhập dùng chung của rclone. Hãy bật “Dùng OAuth client riêng của tôi” và nhập Client ID cùng secret của ứng dụng Google Cloud Desktop.",
+        "Enter both the OAuth Client ID and Client secret.":
+            "Nhập đầy đủ OAuth Client ID và Client secret.",
     ]
 
     private init() {}

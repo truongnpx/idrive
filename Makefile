@@ -1,6 +1,6 @@
 SHELL := /bin/bash
-VERSION ?= 1.0.1
-BUILD_NUMBER ?= 2
+VERSION ?= 1.0.2
+BUILD_NUMBER ?= 3
 
 .PHONY: build test run app engine universal dmg clean release
 

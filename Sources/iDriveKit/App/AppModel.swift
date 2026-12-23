@@ -41,6 +41,9 @@ public final class AppModel: ObservableObject {
     private var healthTask: Task<Void, Never>?
     private var statsTask: Task<Void, Never>?
     private var reconnectAttempts: [UUID: Int] = [:]
+    private var mountRetryTasks: [UUID: Task<Void, Never>] = [:]
+    private var mountFailureCounts: [UUID: Int] = [:]
+    private var isShuttingDown = false
     private var didBootstrap = false
     private var aboutRefresh: Task<Void, Never>?
 
@@ -89,6 +92,9 @@ public final class AppModel: ObservableObject {
         }
 
         await mounts.cleanStaleMounts(drives: drives, settings: settings)
+        // A leftover rclone OAuth helper holds port 53682 and breaks every
+        // later sign-in (OneDrive, Google Drive…). Clear them on startup.
+        await engine.cleanupStaleAuthorizeProcesses()
         if settings.notifications { Notifier.requestAuthorization() }
         if settings.launchAtLogin, !LoginItem.isEnabled {
             _ = await LoginItem.set(true)
@@ -97,10 +103,13 @@ public final class AppModel: ObservableObject {
         startHealthLoop()
         startStatsLoop()
 
+        // Mount drives in parallel so one slow provider never delays others.
         for drive in drives where drive.autoMount {
-            await mount(drive.id, silent: true)
-            try? await Task.sleep(nanoseconds: 400_000_000)
+            Task { [weak self] in
+                await self?.mount(drive.id, silent: true)
+            }
         }
+        try? await Task.sleep(nanoseconds: 150_000_000)
 
         if settings.checkUpdatesAutomatically {
             await checkForUpdates(userInitiated: false)
@@ -137,10 +146,15 @@ public final class AppModel: ObservableObject {
     }
 
     public func shutdown() async {
+        isShuttingDown = true
         healthTask?.cancel()
         statsTask?.cancel()
         aboutRefresh?.cancel()
+        for (_, task) in mountRetryTasks { task.cancel() }
+        mountRetryTasks.removeAll()
+        await engine.cancelAuthorize()
         await mounts.unmountAll()
+        await engine.cleanupStaleAuthorizeProcesses()
         log.log("iDrive stopped")
     }
 
@@ -187,6 +201,8 @@ public final class AppModel: ObservableObject {
     }
 
     public func remove(_ drive: Drive) async {
+        cancelMountRetry(drive.id)
+        mountFailureCounts[drive.id] = 0
         await mounts.unmount(driveID: drive.id)
         await engine.deleteRemote(name: drive.remoteName)
         store.remove(id: drive.id)
@@ -212,6 +228,8 @@ public final class AppModel: ObservableObject {
             states[id] = .mounted(path: session.mountPath, since: session.startedAt)
             mutate(id) { $0.lastMountedAt = Date() }
             reconnectAttempts[id] = 0
+            mountFailureCounts[id] = 0
+            cancelMountRetry(id)
             log.log("Mounted \(drive.name) at \(session.mountPath)")
             statusBar.refreshIcon()
             if settings.mountRootKind == .volumes, !session.mountPath.hasPrefix("/Volumes/") {
@@ -219,7 +237,7 @@ public final class AppModel: ObservableObject {
             }
             Task { await refreshAbout(id) }
         } catch {
-            let message = error.localizedDescription
+            let message = Localizer.shared.t(error.localizedDescription)
             states[id] = .failed(message)
             log.log("Could not mount \(drive.name): \(message)", level: .error)
             if !silent {
@@ -228,11 +246,45 @@ public final class AppModel: ObservableObject {
                     Notifier.post(title: drive.name, body: message)
                 }
             }
+            // A signed-in drive should come back by itself when the network
+            // (or the provider) recovers, without the user pressing anything.
+            scheduleMountRetry(id)
         }
+    }
+
+    private func scheduleMountRetry(_ id: UUID) {
+        guard settings.autoReconnect, !isShuttingDown else { return }
+        guard mountRetryTasks[id] == nil else { return }
+        let attempt = (mountFailureCounts[id] ?? 0) + 1
+        mountFailureCounts[id] = attempt
+        let delay = min(60, 5 * Int(pow(2.0, Double(min(attempt - 1, 4)))))
+        if let name = drive(id)?.name {
+            log.log("Will retry \(name) in \(delay)s (attempt \(attempt))", level: .warn)
+        }
+        mountRetryTasks[id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.retryMount(id)
+        }
+    }
+
+    private func retryMount(_ id: UUID) async {
+        mountRetryTasks[id] = nil
+        guard !isShuttingDown, settings.autoReconnect, let drive = drive(id) else { return }
+        guard !state(id).isMounted, !state(id).isBusy else { return }
+        log.log("Retrying \(drive.name) (attempt \(mountFailureCounts[id] ?? 1))")
+        await mount(id, silent: true)
+    }
+
+    private func cancelMountRetry(_ id: UUID) {
+        mountRetryTasks[id]?.cancel()
+        mountRetryTasks[id] = nil
     }
 
     public func unmount(_ id: UUID) async {
         guard let drive = drive(id) else { return }
+        cancelMountRetry(id)
+        mountFailureCounts[id] = 0
         states[id] = .unmounting
         await mounts.unmount(driveID: id)
         states[id] = .unmounted
@@ -245,6 +297,8 @@ public final class AppModel: ObservableObject {
         if state(id).isMounted {
             await unmount(id)
         } else {
+            cancelMountRetry(id)
+            mountFailureCounts[id] = 0
             await mount(id)
         }
     }
@@ -403,6 +457,10 @@ public final class AppModel: ObservableObject {
         let menuChanged = newSettings.showMenuBar != settings.showMenuBar
         settings = newSettings
         SettingsStore.save(newSettings)
+        if !newSettings.autoReconnect {
+            for (_, task) in mountRetryTasks { task.cancel() }
+            mountRetryTasks.removeAll()
+        }
         if languageChanged {
             Localizer.shared.apply(newSettings.language)
         }
@@ -424,9 +482,31 @@ public final class AppModel: ObservableObject {
             volumesRootReady = true
             toast = Localizer.shared.t("Administrator approval granted.")
             log.log("Enabled /Volumes/iDrive mount root")
+            if settings.mountRootKind != .volumes {
+                var updated = settings
+                updated.mountRootKind = .volumes
+                updated.finderSetupDismissed = true
+                apply(updated)
+            }
+            // Move drives that are already mounted into /Volumes/iDrive so
+            // Finder lists them as real network volumes under Locations.
+            await relocateMountedDrives()
         } catch {
             alert = AppAlert(title: Localizer.shared.t("Permission denied"), message: error.localizedDescription)
         }
+    }
+
+    public func dismissFinderSetup() {
+        var updated = settings
+        updated.finderSetupDismissed = true
+        apply(updated)
+    }
+
+    private func relocateMountedDrives() async {
+        let ids = drives.filter { state($0.id).isMounted }.map(\.id)
+        guard !ids.isEmpty else { return }
+        for id in ids { await unmount(id) }
+        for id in ids { await mount(id, silent: true) }
     }
 
     public func checkEngine() async {

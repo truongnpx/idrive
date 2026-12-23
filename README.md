@@ -50,12 +50,13 @@ Các ứng dụng như Mountain Duck, CloudMounter hay ExpanDrive rất tiện, 
 ### Ổ đĩa & gắn kết
 - Gắn **12 nhà cung cấp** có sẵn: Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk, MEGA, Nextcloud, WebDAV, Amazon S3, Backblaze B2 và SFTP.
 - **Đăng nhập OAuth qua trình duyệt** cho Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk; các dịch vụ còn lại nhập thông tin đăng nhập / khóa truy cập trực tiếp.
-- Tùy chọn **dùng OAuth app riêng** (Client ID / Client secret) cho Google Drive và OneDrive.
+- **OAuth app riêng** (Client ID / Client secret): bắt buộc với Google Drive (client dùng chung của rclone đã bị Google giới hạn tốc độ đăng nhập và sẽ ngừng hoạt động trong 2026), tùy chọn cho OneDrive.
 - **Chỉ gắn một thư mục con** của ổ đĩa (ví dụ `Projects` hoặc `Work/2026`).
 - **Tự gắn khi mở ứng dụng**, gắn / ngắt từng ổ hoặc tất cả, mở nhanh trong Finder, sao chép đường dẫn gắn.
 - **Chế độ chỉ đọc** cho từng ổ đĩa.
-- **Tự kết nối lại**: kiểm tra sức khỏe mỗi 15 giây (tùy chỉnh trong Cài đặt); nếu ổ đĩa bị ngắt, iDrive tự gắn lại (tối đa 3 lần) và gửi thông báo nếu thất bại.
-- **Dọn dẹp khi khởi động**: tự ngắt các ổ WebDAV còn sót và dừng tiến trình rclone mồ côi từ lần chạy trước.
+- **Tự kết nối lại**: kiểm tra sức khỏe mỗi 15 giây (tùy chỉnh trong Cài đặt); nếu ổ đĩa bị ngắt, iDrive tự gắn lại; nếu lần gắn đầu thất bại (mạng chập chờn, DNS, token vừa hết hạn…), iDrive tự thử lại với độ trễ tăng dần (5 → 10 → 20 → 40 → 60 giây) thay vì bỏ cuộc.
+- **Tích hợp Finder**: bật một lần từ trang tổng quan hoặc **Cài đặt › Điểm kết nối** để tạo `/Volumes/iDrive` (hỏi mật khẩu quản trị một lần). Các ổ đĩa được gắn dưới `/Volumes/iDrive` xuất hiện trong **Finder › Vị trí** như ổ đĩa mạng thật.
+- **Dọn dẹp khi khởi động**: tự ngắt các ổ WebDAV còn sót, dừng tiến trình rclone mồ côi và tiến trình `rclone authorize` còn treo từ lần đăng nhập trước (giải phóng cổng 53682 để lần đăng nhập sau không bị kẹt).
 - **Dung lượng & đã dùng** của từng ổ lấy từ nhà cung cấp (khi được hỗ trợ).
 
 ### Quản lý tệp trực quan
@@ -89,7 +90,7 @@ Các ứng dụng như Mountain Duck, CloudMounter hay ExpanDrive rất tiện, 
 
 | Nhà cung cấp | Đăng nhập | Ghi chú |
 | --- | --- | --- |
-| Google Drive | OAuth qua trình duyệt | Có thể dùng OAuth app riêng |
+| Google Drive | OAuth qua trình duyệt | **Dùng OAuth client riêng** (Desktop app) — bắt buộc do client dùng chung của rclone bị giới hạn |
 | OneDrive | OAuth qua trình duyệt | Tài khoản cá nhân; có thể dùng OAuth app riêng |
 | Dropbox | OAuth qua trình duyệt | |
 | Box | OAuth qua trình duyệt | |
@@ -134,7 +135,7 @@ cd idrive
 # Ứng dụng cho kiến trúc máy đang dùng -> dist/iDrive.app
 make app
 
-# Hoặc bản universal + DMG -> dist/iDrive-1.0.1.dmg
+# Hoặc bản universal + DMG -> dist/iDrive-1.0.2.dmg
 make release
 
 # Mở thử
@@ -151,15 +152,15 @@ Các lệnh khác:
 | `make app-universal` | Build `dist/iDrive.app` universal |
 | `make dmg` | Đóng gói DMG từ `dist/iDrive.app` |
 | `make release` | Universal app + DMG một lần |
-| `make test` | Chạy 19 bài kiểm tra (`swift-testing`) |
+| `make test` | Chạy 32 bài kiểm tra (`swift-testing`) |
 | `make clean` | Xóa `.build/`, `dist/`, icon sinh sẵn |
 
 Biến môi trường hữu ích cho `scripts/build-app.sh`:
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `VERSION` | `1.0.1` | `CFBundleShortVersionString` |
-| `BUILD_NUMBER` | `1` | `CFBundleVersion` |
+| `VERSION` | `1.0.2` | `CFBundleShortVersionString` |
+| `BUILD_NUMBER` | `3` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Đường dẫn đầu ra |
 | `RCLONE_BIN` | `Vendor/rclone` | Tệp rclone đem nhúng |
 | `IDRIVE_RCLONE` | — | Biến môi trường lúc chạy: buộc iDrive dùng một rclone khác |
@@ -170,11 +171,24 @@ Biến môi trường hữu ích cho `scripts/build-app.sh`:
 2. **Chọn nhà cung cấp** trong danh sách bên trái (ví dụ Google Drive).
 3. **Đặt tên ổ đĩa** (tên hiển thị trong Finder) và tùy chọn **thư mục gốc** — ví dụ `Projects` nếu chỉ muốn gắn thư mục đó.
 4. **Kết nối tài khoản**:
-   - Với Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk: bấm **Đăng nhập bằng …**, cửa sổ trình duyệt mở ra, đăng nhập và cấp quyền. iDrive tự nhận kết quả và hiển thị *"Signed in"*.
-   - Với MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: điền các trường thông tin (có thể mở **Nâng cao** để nhập OAuth client riêng nếu muốn).
+   - Với OneDrive / Dropbox / Box / pCloud / Yandex Disk: bấm **Đăng nhập bằng …**, cửa sổ trình duyệt mở ra, đăng nhập và cấp quyền. iDrive tự nhận kết quả và hiển thị *"Signed in"*.
+   - Với Google Drive: dùng OAuth client riêng của bạn như hướng dẫn ngay bên dưới, dán **Client ID** và **Client secret** rồi bấm **Đăng nhập bằng Google Drive**.
+   - Với MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: điền các trường thông tin.
 5. Bấm **Tạo ổ đĩa** — ổ đĩa được gắn ngay và xuất hiện tại `~/iDriveVolumes/<Tên ổ>`.
 
+> ### Google Drive: tạo OAuth client riêng (miễn phí, một lần)
+>
+> Google đang giới hạn tốc độ đăng nhập qua client dùng chung của rclone — trình duyệt có thể báo *“Ứng dụng này hiện đã đạt đến giới hạn tốc độ đăng nhập”*. iDrive vì thế bật sẵn mục **Dùng OAuth client riêng của tôi** cho Google Drive. Cách tạo:
+>
+> 1. Mở [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → tạo/chọn một project → **APIs & Services › Library** → bật **Google Drive API**.
+> 2. **Google Auth Platform / OAuth consent screen**: chọn **External**, điền tên ứng dụng và email; thêm chính bạn vào **Test users** (hoặc bấm **Publish app** nếu muốn token không hết hạn sau 7 ngày).
+> 3. **Credentials › Create credentials › OAuth client ID** → Application type **Desktop app** → Create → dán **Client ID** và **Client secret** vào iDrive rồi bấm **Đăng nhập bằng Google Drive**.
+>
+> Không cần bật thanh toán, không cần chờ Google xác minh cho nhu cầu cá nhân. Hướng dẫn gốc: [rclone.org/drive/#making-your-own-client-id](https://rclone.org/drive/#making-your-own-client-id).
+
 Mở Finder (`⌘⇧G` → dán đường dẫn), hoặc bấm **Ngắt kết nối / Mở trong Finder** trong ứng dụng. Ổ đĩa hoạt động như một ổ WebDAV thật: kéo thả tệp trong Finder, dùng Terminal (`ls`, `cp`, `cat`…), mở bằng mọi ứng dụng.
+
+Để ổ đĩa hiện trong **Finder › Vị trí** (sidebar), bấm **Bật tích hợp Finder** ở banner trang tổng quan (hoặc **Cài đặt › Điểm kết nối › Enable /Volumes mounting**), nhập mật khẩu quản trị một lần. iDrive tạo `/Volumes/iDrive`, chuyển các ổ đang gắn sang đó và tự gắn lại.
 
 ### Mẹo sử dụng
 
@@ -240,7 +254,7 @@ rm -rf "$HOME/iDriveVolumes"
 ## Giới hạn đã biết
 
 - **Chưa notarize** — bản phát hành trên GitHub được ký ad-hoc; lần đầu cần chuột phải › Open hoặc gỡ thuộc tính quarantine. Xem [Tự ký & notarize](#tự-ký--notarize).
-- **Đăng nhập OAuth dùng client mặc định của rclone.** Với Google Drive, nếu client mặc định bị giới hạn hạn mức, hãy mở **Nâng cao** trong hộp thoại thêm ổ và nhập Client ID / Client secret của ứng dụng Google Cloud của riêng bạn.
+- **OAuth:** Google Drive bắt buộc dùng OAuth client riêng (Desktop app) vì client dùng chung của rclone đã bị giới hạn tốc độ và sẽ ngừng hoạt động trong 2026 — iDrive mở sẵn phần nhập Client ID/secret khi chọn Google Drive. OneDrive có thể dùng client riêng trong **Nâng cao**; Dropbox/Box/pCloud/Yandex Disk dùng client mặc định của rclone.
 - **Một số tính năng đặc thù của nhà cung cấp chưa được hiển thị** (chia sẻ & phân quyền, Google Docs xuất bản trực tuyến, phiên bản tệp, thùng rác…). Bạn vẫn có thể dùng chúng qua rclone CLI với cùng `rclone.conf`.
 - **OneDrive cá nhân** được cấu hình sẵn (`drive_type = personal`); OneDrive for Business chưa có trong danh sách mẫu — có thể thêm qua `rclone.conf` và góp ý để bổ sung.
 - **Hiệu năng phụ thuộc macOS WebDAV.** WebDAV là giao thức gốc của macOS cho ổ mạng không cần kext; với tệp lớn nên dùng chế độ bộ đệm *Ghi* hoặc *Đầy đủ*.
@@ -255,9 +269,9 @@ Nếu bạn có tài khoản Apple Developer:
 # Ký bằng Developer ID + hardened runtime, rồi notarize DMG
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.1.dmg \
+xcrun notarytool submit dist/iDrive-1.0.2.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.1.dmg
+xcrun stapler staple dist/iDrive-1.0.2.dmg
 ```
 
 Với quy trình phát hành tự động, hãy thêm bước ký/notarize trước bước tạo DMG trong `.github/workflows/release.yml` (hoặc mở issue để tác giả bổ sung job tùy chọn bằng secrets).
@@ -266,7 +280,7 @@ Với quy trình phát hành tự động, hãy thêm bước ký/notarize trư�
 
 ```bash
 swift build                 # build debug
-swift test                  # 19 bài kiểm tra swift-testing
+swift test                  # 32 bài kiểm tra swift-testing
 make app                    # build bundle .app
 scripts/build-app.sh --debug # bundle debug nhanh
 make release                # universal + DMG
@@ -310,13 +324,13 @@ docs/                            ARCHITECTURE.md, screenshots/
 swift test
 ```
 
-19 bài kiểm tra bao phủ: phân tích token OAuth, giải mã ngày nano giây của rclone, giải mã `RemoteEntry`, phân tích thống kê truyền tải, làm sạch tên ổ đĩa và tránh trùng đường dẫn gắn kết, so sánh phiên bản, định dạng băng thông, đọc/ghi cài đặt (kể cả JSON thiếu trường), tính toàn vẹn danh mục nhà cung cấp, breadcrumb, dịch chuỗi và dự phòng tiếng Anh, trạng thái truyền tải, chế độ bộ đệm; cùng 2 bài chạy tiến trình thật (`/bin/echo`, `rclone version`). CI chạy trên GitHub Actions macOS mỗi khi push lên `main` hoặc mở pull request.
+32 bài kiểm tra bao phủ: phân tích token OAuth, giải mã ngày nano giây của rclone, giải mã `RemoteEntry`, phân tích thống kê truyền tải, làm sạch tên ổ đĩa và tránh trùng đường dẫn gắn kết, so sánh phiên bản, định dạng băng thông, đọc/ghi cài đặt (kể cả JSON thiếu trường), tính toàn vẹn danh mục nhà cung cấp, breadcrumb, dịch chuỗi và dự phòng tiếng Anh, trạng thái truyền tải, chế độ bộ đệm; chẩn đoán lỗi khởi động mount (DNS, token hết hạn, rate limit Google) và thông báo tiếng Việt; yêu cầu OAuth client riêng cho Google Drive; dọn tiến trình `rclone authorize` mồ côi và hủy đăng nhập; cùng các bài chạy tiến trình thật (`/bin/echo`, `rclone version`, tiến trình trợ giúp OAuth giả lập). CI chạy trên GitHub Actions macOS mỗi khi push lên `main` hoặc mở pull request.
 
 ### Phát hành phiên bản mới
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 Workflow **Release** (`.github/workflows/release.yml`) sẽ:

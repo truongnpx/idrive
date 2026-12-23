@@ -54,6 +54,20 @@ public struct DriveDetailView: View {
             header(drive)
             infoStrip(drive)
 
+            if let message = model.state(drive.id).failureMessage {
+                HStack(spacing: 7) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                    Text(message)
+                        .font(.system(size: 11))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .foregroundStyle(Theme.danger)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 6)
+            }
+
             Picker("", selection: $tab) {
                 ForEach(Tab.allCases) { item in
                     Label(loc.t(item.title), systemImage: item.symbol).tag(item)

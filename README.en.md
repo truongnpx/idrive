@@ -50,12 +50,13 @@ Apps like Mountain Duck, CloudMounter or ExpanDrive are handy, but they cost a s
 ### Drives & mounting
 - **12 built-in providers**: Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk, MEGA, Nextcloud, WebDAV, Amazon S3, Backblaze B2 and SFTP.
 - **Browser-based OAuth** for Google Drive, OneDrive, Dropbox, Box, pCloud and Yandex Disk; credential / key fields for the rest.
-- Optional **custom OAuth app** (Client ID / secret) for Google Drive and OneDrive.
+- **Custom OAuth app** (Client ID / secret): required for Google Drive (Google rate-limits rclone's shared client and it will stop working during 2026), optional for OneDrive.
 - Mount only a **sub-folder** of a drive (e.g. `Projects` or `Work/2026`).
 - **Auto-mount on launch**, mount / unmount one or all drives, reveal in Finder, copy mount path.
 - Per-drive **read-only** mode.
-- **Auto reconnect**: health check every 15 s (configurable); if a volume disappears iDrive remounts it (up to 3 attempts) and notifies you if it gives up.
-- **Crash cleanup**: on launch, stale WebDAV volumes and orphaned rclone servers from a previous run are cleaned up.
+- **Auto reconnect**: health check every 15 s (configurable); if a volume disappears iDrive remounts it; if an initial mount fails (flaky network, DNS, freshly expired token…), iDrive retries automatically with backoff (5 → 10 → 20 → 40 → 60 s) instead of giving up.
+- **Finder integration**: enable once from the dashboard or **Settings › Mount point** to create `/Volumes/iDrive` (one admin prompt). Drives mounted there appear under **Finder › Locations** as real network volumes.
+- **Crash cleanup**: on launch, stale WebDAV volumes, orphaned rclone servers and leftover `rclone authorize` helpers from a previous sign-in are cleaned up (freeing port 53682 so the next sign-in can't get stuck).
 - **Storage quota / usage** per drive when the provider reports it.
 
 ### Visual file manager
@@ -88,7 +89,7 @@ Apps like Mountain Duck, CloudMounter or ExpanDrive are handy, but they cost a s
 
 | Provider | Sign-in | Notes |
 | --- | --- | --- |
-| Google Drive | Browser OAuth | Custom OAuth app supported |
+| Google Drive | Browser OAuth | **Own OAuth client (Desktop app) required** — shared client is rate-limited |
 | OneDrive | Browser OAuth | Personal accounts; custom OAuth app supported |
 | Dropbox | Browser OAuth | |
 | Box | Browser OAuth | |
@@ -133,7 +134,7 @@ cd idrive
 # App for the current architecture -> dist/iDrive.app
 make app
 
-# Or universal app + DMG -> dist/iDrive-1.0.1.dmg
+# Or universal app + DMG -> dist/iDrive-1.0.2.dmg
 make release
 
 # Try it
@@ -146,17 +147,17 @@ open dist/iDrive.app
 | `make universal` | Download both arm64 + amd64 and `lipo` them into a universal rclone |
 | `make app` | Build `dist/iDrive.app` for the host |
 | `make app-universal` | Build a universal `dist/iDrive.app` |
-| `make dmg` | Package `dist/iDrive-1.0.1.dmg` from the app |
+| `make dmg` | Package `dist/iDrive-1.0.2.dmg` from the app |
 | `make release` | Universal app + DMG in one go |
-| `make test` | Run the 19 tests (`swift-testing`) |
+| `make test` | Run the 32 tests (`swift-testing`) |
 | `make clean` | Remove `.build/`, `dist/`, generated icon |
 
 Useful environment variables for `scripts/build-app.sh`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VERSION` | `1.0.1` | `CFBundleShortVersionString` |
-| `BUILD_NUMBER` | `1` | `CFBundleVersion` |
+| `VERSION` | `1.0.2` | `CFBundleShortVersionString` |
+| `BUILD_NUMBER` | `3` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Output bundle path |
 | `RCLONE_BIN` | `Vendor/rclone` | rclone binary to embed |
 | `IDRIVE_RCLONE` | — | Runtime env var: force a specific rclone binary |
@@ -167,11 +168,24 @@ Useful environment variables for `scripts/build-app.sh`:
 2. Pick a **provider** on the left (e.g. Google Drive).
 3. Give the drive a **name** (shown in Finder) and optionally a **root folder** — e.g. `Projects` to mount only that sub-folder.
 4. **Connect your account**:
-   - Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk: click **Sign in with …**, finish in the browser window that opens; iDrive picks up the result and shows *Signed in*.
-   - MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: fill in the fields (expand **Advanced** for a custom OAuth client).
+   - OneDrive / Dropbox / Box / pCloud / Yandex Disk: click **Sign in with …**, finish in the browser window that opens; iDrive picks up the result and shows *Signed in*.
+   - Google Drive: use your own OAuth client as described just below, paste the **Client ID** and **Client secret**, then click **Sign in with Google Drive**.
+   - MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: fill in the fields.
 5. Click **Create drive** — the volume mounts immediately at `~/iDriveVolumes/<Drive name>`.
 
+> ### Google Drive: create your own OAuth client (free, one-time)
+>
+> Google rate-limits sign-ins through rclone's shared OAuth client — your browser may show *“This app has reached its sign-in rate limit”*. iDrive therefore turns on **Use my own OAuth client** for Google Drive by default. How to create one:
+>
+> 1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → create or pick a project → **APIs & Services › Library** → enable the **Google Drive API**.
+> 2. **Google Auth Platform / OAuth consent screen**: choose **External**, fill in an app name and email; add yourself under **Test users** (or click **Publish app** so tokens don't expire after 7 days).
+> 3. **Credentials › Create credentials › OAuth client ID** → Application type **Desktop app** → Create → paste the **Client ID** and **Client secret** into iDrive, then click **Sign in with Google Drive**.
+>
+> No billing account and no Google verification wait are needed for personal use. Original guide: [rclone.org/drive/#making-your-own-client-id](https://rclone.org/drive/#making-your-own-client-id).
+
 Open Finder (`⌘⇧G`, paste the path) or use **Reveal in Finder** in the app. The drive behaves like any WebDAV volume: drag and drop in Finder, use it from Terminal (`ls`, `cp`, `cat`…), open files from any app.
+
+To make drives appear in the **Finder › Locations** sidebar, click **Enable Finder integration** on the dashboard banner (or **Settings › Mount point › Enable /Volumes mounting**) and enter your administrator password once. iDrive creates `/Volumes/iDrive`, moves mounted drives there and remounts them.
 
 ### Tips
 
@@ -235,7 +249,7 @@ rm -rf "$HOME/iDriveVolumes"
 ## Known limitations
 
 - **Not notarized** — GitHub releases are ad-hoc signed; on first launch use right-click › Open or remove the quarantine attribute. See [Signing & notarizing](#signing--notarizing).
-- **OAuth uses rclone's default client IDs.** If Google Drive's default client is rate-limited, open **Advanced** in the add-drive sheet and enter your own Google Cloud Client ID / secret.
+- **OAuth:** Google Drive requires your own OAuth client (Desktop app) because rclone's shared client is rate-limited and being retired during 2026 — the add-drive sheet opens the Client ID/secret fields for Google Drive. OneDrive supports an optional custom client under **Advanced**; Dropbox/Box/pCloud/Yandex Disk use rclone's default clients.
 - **Provider-specific features are not exposed** (sharing & permissions, Google Docs online export, versions, trash…). You can still use them through the rclone CLI with the same `rclone.conf`.
 - **OneDrive personal** is preset (`drive_type = personal`); OneDrive for Business is not in the preset list yet — add it via `rclone.conf` or open an issue.
 - **Performance depends on macOS WebDAV.** Use the *Writes* or *Full* cache mode for large files.
@@ -249,9 +263,9 @@ With an Apple Developer account:
 ```bash
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.1.dmg \
+xcrun notarytool submit dist/iDrive-1.0.2.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.1.dmg
+xcrun stapler staple dist/iDrive-1.0.2.dmg
 ```
 
 For automated releases, add a signing/notarization step before the DMG step in `.github/workflows/release.yml` (or open an issue so an optional secrets-based job can be added).
@@ -260,7 +274,7 @@ For automated releases, add a signing/notarization step before the DMG step in `
 
 ```bash
 swift build                 # debug build
-swift test                  # 19 swift-testing tests
+swift test                  # 32 swift-testing tests
 make app                    # build the .app bundle
 scripts/build-app.sh --debug # fast debug bundle
 make release                # universal + DMG
@@ -300,13 +314,13 @@ docs/                            ARCHITECTURE.md, screenshots/
 
 ### Tests
 
-`swift test` runs 19 tests covering OAuth token parsing, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats, volume-name sanitising and mount-path collision avoidance, version comparison, bandwidth formatting, settings round-trips (including partial JSON), provider catalog integrity, breadcrumbs, localisation fallback, transfer states and cache modes — plus two real process tests (`/bin/echo`, `rclone version`). CI runs on GitHub Actions macOS on every push to `main` and every pull request.
+`swift test` runs 32 tests covering OAuth token parsing, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats, volume-name sanitising and mount-path collision avoidance, version comparison, bandwidth formatting, settings round-trips (including partial JSON), provider catalog integrity, breadcrumbs, localisation fallback, transfer states and cache modes — mount startup diagnostics (DNS, expired token, Google rate limit) and localisation, Google's own-client requirement, orphan `rclone authorize` cleanup and sign-in cancellation, plus real process tests (`/bin/echo`, `rclone version`, a fake OAuth helper). CI runs on GitHub Actions macOS on every push to `main` and every pull request.
 
 ### Releasing
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 The **Release** workflow (`.github/workflows/release.yml`) will:

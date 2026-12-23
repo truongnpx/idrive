@@ -26,6 +26,7 @@ public final class DriveComposer: ObservableObject {
     private let engine: RcloneEngine
     private let existing: Drive?
     private let takenNames: [String]
+    private var signInID = 0
 
     public init(engine: RcloneEngine, settings: AppSettings, provider: Provider? = nil, existing: Drive? = nil, takenNames: [String] = []) {
         self.engine = engine
@@ -51,11 +52,25 @@ public final class DriveComposer: ObservableObject {
             self.autoMount = true
         }
         self.values = Self.defaultValues(for: chosen)
+        // Google's sign-in page now rate-limits rclone's shared OAuth client
+        // ("This app has reached its sign-in rate limit") and rclone plans to
+        // retire it during 2026, so guide users to their own client upfront.
+        self.useCustomClient = chosen.id == "drive"
     }
 
     public var isEditing: Bool { existing != nil }
     public var isBusy: Bool { phase != .idle }
     public var needsSignIn: Bool { provider.isOAuth && token == nil }
+
+    public var customClientReady: Bool {
+        guard provider.isOAuth, useCustomClient else { return true }
+        return !clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !clientSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var canSignIn: Bool {
+        !isBusy && customClientReady
+    }
 
     public var canSubmit: Bool {
         !isBusy && !name.trimmingCharacters(in: .whitespaces).isEmpty && !needsSignIn && requiredFieldsFilled
@@ -73,6 +88,7 @@ public final class DriveComposer: ObservableObject {
         provider = newProvider
         token = nil
         values = Self.defaultValues(for: newProvider)
+        useCustomClient = newProvider.id == "drive"
         statusText = nil
         errorMessage = nil
         if name.isEmpty || ProviderCatalog.all.contains(where: { $0.name == name }) || takenNames.contains(name) {
@@ -84,16 +100,25 @@ public final class DriveComposer: ObservableObject {
 
     public func signIn() async {
         guard provider.isOAuth, phase == .idle else { return }
+        let customID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if useCustomClient, (customID.isEmpty || customSecret.isEmpty) {
+            errorMessage = Localizer.shared.t("Enter both the OAuth Client ID and Client secret.")
+            return
+        }
+        signInID += 1
+        let attempt = signInID
         phase = .authorizing
         statusText = Localizer.shared.t("Waiting for browser…")
         errorMessage = nil
         do {
             let token = try await engine.authorize(
                 type: provider.rcloneType,
-                clientID: useCustomClient ? clientID : nil,
-                clientSecret: useCustomClient ? clientSecret : nil
+                clientID: useCustomClient ? customID : nil,
+                clientSecret: useCustomClient ? customSecret : nil
             ) { line in
                 Task { @MainActor in
+                    guard self.signInID == attempt, self.phase == .authorizing else { return }
                     if line.lowercased().contains("waiting for code") {
                         self.statusText = Localizer.shared.t("Waiting for browser…")
                     } else if !line.isEmpty {
@@ -101,18 +126,25 @@ public final class DriveComposer: ObservableObject {
                     }
                 }
             }
+            guard signInID == attempt else { return }
             self.token = token
             self.statusText = Localizer.shared.t("Signed in")
             self.phase = .idle
         } catch {
-            self.errorMessage = error.localizedDescription
+            // A cancelled or superseded sign-in must not overwrite the state
+            // of a newer attempt (or flash an error after the user cancelled).
+            guard signInID == attempt else { return }
+            self.errorMessage = Localizer.shared.t(error.localizedDescription)
             self.statusText = nil
             self.phase = .idle
         }
     }
 
     public func cancelSignIn() {
-        Task { await engine.cancelAuthorize() }
+        signInID += 1
+        if phase == .authorizing {
+            Task { await engine.cancelAuthorize() }
+        }
         phase = .idle
         statusText = nil
     }
@@ -157,9 +189,13 @@ public final class DriveComposer: ObservableObject {
                 return nil
             }
             params["token"] = token
-            if useCustomClient, !clientID.isEmpty {
-                params["client_id"] = clientID
-                params["client_secret"] = clientSecret
+            if useCustomClient {
+                let customID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+                let customSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !customID.isEmpty {
+                    params["client_id"] = customID
+                    params["client_secret"] = customSecret
+                }
             }
         }
 

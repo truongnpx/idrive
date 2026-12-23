@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum EngineError: LocalizedError {
@@ -42,12 +43,16 @@ public actor RcloneEngine {
     public private(set) var binary: URL?
     public private(set) var version: String?
     public let configURL: URL
+    private let binaryOverride: URL?
 
     private var authorizeTask: ShellTask?
+    private var authorizeGeneration = 0
     private var copyTasks: [UUID: ShellTask] = [:]
 
-    public init(configURL: URL = AppPaths.rcloneConfig) {
+    public init(configURL: URL = AppPaths.rcloneConfig, binary: URL? = nil) {
         self.configURL = configURL
+        self.binary = binary
+        self.binaryOverride = binary
     }
 
     // MARK: - Discovery
@@ -78,7 +83,7 @@ public actor RcloneEngine {
 
     @discardableResult
     public func refresh() async -> String? {
-        binary = Self.findBinary()
+        binary = binaryOverride ?? Self.findBinary()
         guard let binary else {
             version = nil
             return nil
@@ -220,6 +225,32 @@ public actor RcloneEngine {
 
     // MARK: - OAuth
 
+    /// rclone's OAuth helper always listens on 127.0.0.1:53682. If a helper
+    /// from a cancelled sign-in or a previous launch is still alive, every
+    /// new sign-in fails with "address already in use". Clean those helpers
+    /// up before opening the browser and whenever the app starts or quits.
+    public func cleanupStaleAuthorizeProcesses() async {
+        let ps = URL(fileURLWithPath: "/bin/ps")
+        guard let result = try? await Shell.run(ps, ["-axo", "pid=,command="]), result.succeeded else { return }
+        var pids: [Int32] = []
+        for rawLine in result.stdout.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard let space = line.firstIndex(of: " "), let pid = Int32(line[..<space]) else { continue }
+            let command = String(line[space...])
+            guard command.contains("rclone authorize") else { continue }
+            let ours = command.contains("iDrive.app/")
+                || command.contains("Contents/Resources/bin/rclone")
+                || (binary.map { command.contains($0.path) } ?? false)
+            guard ours else { continue }
+            pids.append(pid)
+        }
+        guard !pids.isEmpty else { return }
+        for pid in pids { kill(pid, SIGTERM) }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        for pid in pids where kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+
     public func authorize(
         type: String,
         clientID: String? = nil,
@@ -227,6 +258,17 @@ public actor RcloneEngine {
         onStatus: @escaping @Sendable (String) -> Void
     ) async throws -> String {
         let binary = try requireBinary()
+        authorizeGeneration += 1
+        let generation = authorizeGeneration
+
+        // Only one rclone authorize helper can own port 53682 at a time.
+        await stopActiveAuthorize()
+        await cleanupStaleAuthorizeProcesses()
+        guard authorizeGeneration == generation else { throw EngineError.backend("Sign-in cancelled") }
+        if await Self.listeningPID(port: 53682) != nil {
+            throw EngineError.backend("Port 53682 is already in use by another app. Close it and try again.")
+        }
+
         var args = ["authorize", type]
         if let clientID, !clientID.isEmpty, let clientSecret, !clientSecret.isEmpty {
             args.append(clientID)
@@ -238,7 +280,7 @@ public actor RcloneEngine {
         task.onStdout = { line in onStatus(line) }
         task.onStderr = { line in onStatus(line) }
         authorizeTask = task
-        defer { authorizeTask = nil }
+        defer { if authorizeTask === task { authorizeTask = nil } }
 
         do {
             try task.start()
@@ -246,35 +288,72 @@ public actor RcloneEngine {
             throw EngineError.backend(error.localizedDescription)
         }
 
-        let result = try await withThrowingTaskGroup(of: ShellResult.self) { group in
-            group.addTask { try await task.wait() }
-            group.addTask {
-                try await Task.sleep(nanoseconds: 600_000_000_000)
-                task.terminate()
-                throw EngineError.backend("Sign-in timed out")
+        let result: ShellResult
+        do {
+            result = try await withThrowingTaskGroup(of: ShellResult.self) { group in
+                group.addTask { try await task.wait() }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: 600_000_000_000)
+                    task.terminate()
+                    throw EngineError.backend("Sign-in timed out")
+                }
+                guard let first = try await group.next() else {
+                    throw EngineError.backend("Sign-in cancelled")
+                }
+                group.cancelAll()
+                return first
             }
-            guard let first = try await group.next() else {
+        } catch {
+            await Self.finish(task)
+            if authorizeGeneration != generation || Task.isCancelled {
                 throw EngineError.backend("Sign-in cancelled")
             }
-            group.cancelAll()
-            return first
+            if let engineError = error as? EngineError { throw engineError }
+            throw EngineError.backend(error.localizedDescription)
         }
 
-        if Task.isCancelled || result.code != 0 {
-            if result.code == 0, let token = Self.parseToken(from: result.stdout) {
-                return token
-            }
-            throw EngineError.backend(Self.friendly(result))
+        if authorizeGeneration != generation || Task.isCancelled {
+            await Self.finish(task)
+            throw EngineError.backend("Sign-in cancelled")
         }
-        guard let token = Self.parseToken(from: result.stdout) else {
-            throw EngineError.backend("Could not read the sign-in token. Please try again.")
+        if result.code == 0, let token = Self.parseToken(from: result.stdout) {
+            return token
         }
-        return token
+        throw EngineError.backend(Self.friendly(result))
     }
 
     public func cancelAuthorize() {
+        authorizeGeneration += 1
         authorizeTask?.terminate()
+    }
+
+    private func stopActiveAuthorize() async {
+        guard let task = authorizeTask else { return }
         authorizeTask = nil
+        await Self.finish(task)
+    }
+
+    /// Terminates a helper process and waits until it is really gone so the
+    /// OAuth callback port is free before the next sign-in starts.
+    private static func finish(_ task: ShellTask) async {
+        if task.isRunning { task.terminate() }
+        let deadline = Date().addingTimeInterval(1.5)
+        while task.isRunning, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 60_000_000)
+        }
+        if task.isRunning {
+            kill(task.pid, SIGKILL)
+            try? await Task.sleep(nanoseconds: 80_000_000)
+        }
+    }
+
+    static func listeningPID(port: Int) async -> Int32? {
+        guard let lsof = Shell.which("lsof") else { return nil }
+        guard let result = try? await Shell.run(lsof, ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]), result.succeeded else { return nil }
+        for token in result.stdout.split(whereSeparator: { $0.isWhitespace }) {
+            if let pid = Int32(token) { return pid }
+        }
+        return nil
     }
 
     static func parseToken(from output: String) -> String? {
@@ -500,6 +579,15 @@ public actor RcloneEngine {
         let lower = message.lowercased()
         if lower.contains("401") || lower.contains("unauthorized") || lower.contains("invalid_grant") || lower.contains("token expired") {
             return "The sign-in for this drive has expired. Open the drive and sign in again."
+        }
+        if lower.contains("address already in use") || lower.contains("failed to start auth webserver") {
+            return "Another sign-in is still open. Close it and try again."
+        }
+        if lower.contains("rate limit") || lower.contains("rate_limit") || lower.contains("too many requests") || lower.contains("429") {
+            return "Google Drive rate-limited rclone's shared sign-in client. Turn on “Use my own OAuth client” and enter a Google Cloud Desktop app Client ID and secret."
+        }
+        if lower.contains("sign-in timed out") {
+            return "Sign-in timed out. Please try again."
         }
         if lower.contains("no such host") || lower.contains("network is unreachable") || lower.contains("connection refused") {
             return "Network error. Check your connection and try again."

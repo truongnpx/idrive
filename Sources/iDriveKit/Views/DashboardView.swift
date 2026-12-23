@@ -11,6 +11,11 @@ public struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 hero
 
+                if model.settings.finderSetupDismissed == false,
+                   !(model.settings.mountRootKind == .volumes && model.volumesRootReady) {
+                    finderBanner
+                }
+
                 HStack(spacing: 12) {
                     StatTile(
                         title: loc.t("Drives"),
@@ -175,6 +180,48 @@ public struct DashboardView: View {
         .frame(minHeight: 190)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: Theme.accent.opacity(0.25), radius: 18, y: 8)
+    }
+
+    private var finderBanner: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Theme.accent.opacity(0.14))
+                    .frame(width: 34, height: 34)
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(loc.t("Show drives in Finder"))
+                    .font(.system(size: 12, weight: .semibold))
+                Text(loc.t("Mount under /Volumes/iDrive so Finder lists each drive as a real volume. One-time administrator approval is required."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(loc.t("Not now")) { model.dismissFinderSetup() }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+            Button {
+                Task { await model.enableVolumesRoot() }
+            } label: {
+                Label(loc.t("Enable Finder integration"), systemImage: "folder.badge.plus")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.accent)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.25), lineWidth: 1)
+        )
     }
 
     private var heroArtwork: some View {

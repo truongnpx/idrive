@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-1.0.1}"
+VERSION="${VERSION:-1.0.2}"
 APP="${APP_PATH:-$ROOT/dist/iDrive.app}"
 OUT="${DMG_PATH:-$ROOT/dist/iDrive-${VERSION}.dmg}"
 

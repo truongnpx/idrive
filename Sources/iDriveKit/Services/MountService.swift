@@ -19,7 +19,7 @@ public enum MountError: LocalizedError {
         case .mountFailed(let message):
             return message
         case .timeout:
-            return "The drive did not finish mounting in time."
+            return "The drive did not finish mounting in time. Check your connection and try again."
         }
     }
 }
@@ -90,6 +90,7 @@ public actor MountService {
 
         let logURL = AppPaths.logsDirectory.appendingPathComponent("drive-\(drive.id.uuidString).log")
         Self.rotateLog(at: logURL)
+        let logStart = Self.fileSize(logURL)
 
         let servePort = Ports.free()
         var rcPort = Ports.free()
@@ -150,13 +151,37 @@ public actor MountService {
         // Give the process a moment to fail fast (bad credentials, bad config).
         try? await Task.sleep(nanoseconds: 400_000_000)
         if !task.isRunning {
-            let message = launchError.isEmpty ? "The sync engine stopped immediately." : launchError
+            let message = Self.startupFailure(stderr: launchError, logURL: logURL, logStart: logStart)
             try? FileManager.default.removeItem(atPath: mountPath)
-            throw MountError.engineFailed(Self.clean(message))
+            throw MountError.engineFailed(message)
         }
 
-        guard await Ports.waitForPort(servePort, timeout: 30) else {
+        // Wait for the WebDAV listener while watching the child process. If
+        // rclone exits (expired token, DNS failure, port clash…) report what
+        // it actually said instead of waiting out the full timeout. A flaky
+        // network can make token refresh take up to the engine's connect
+        // timeout, so allow a minute before giving up on a stuck startup.
+        let startupDeadline = Date().addingTimeInterval(60)
+        var ready = false
+        while Date() < startupDeadline {
+            if Ports.isOpen(port: servePort) {
+                ready = true
+                break
+            }
+            if !task.isRunning {
+                let message = Self.startupFailure(stderr: launchError, logURL: logURL, logStart: logStart)
+                try? FileManager.default.removeItem(atPath: mountPath)
+                throw MountError.engineFailed(message)
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        guard ready else {
             task.terminate()
+            let deadline = Date().addingTimeInterval(1.5)
+            while task.isRunning, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            if task.isRunning { kill(task.pid, SIGKILL) }
             try? FileManager.default.removeItem(atPath: mountPath)
             throw MountError.timeout
         }
@@ -381,6 +406,48 @@ public actor MountService {
         guard let attributes = try? fm.attributesOfItem(atPath: url.path),
               let size = attributes[.size] as? NSNumber, size.intValue > 2_000_000 else { return }
         try? fm.removeItem(at: url)
+    }
+
+    static func fileSize(_ url: URL) -> UInt64 {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return 0 }
+        return size.uint64Value
+    }
+
+    /// Reads the rclone log written since `logStart`.
+    static func readLogTail(_ url: URL, from offset: UInt64, limit: Int = 64 * 1024) -> String {
+        guard let data = try? Data(contentsOf: url) else { return "" }
+        guard UInt64(data.count) > offset else { return "" }
+        let start = max(Int(offset), data.count - limit)
+        return String(decoding: data[start...], as: UTF8.self)
+    }
+
+    /// Extracts the meaningful reason from stderr and the rclone log written
+    /// during this mount attempt, then translates common failures.
+    static func startupFailure(stderr: String, logURL: URL, logStart: UInt64) -> String {
+        let logText = readLogTail(logURL, from: logStart)
+        var candidates: [String] = []
+        for rawLine in (logText + "\n" + stderr).split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            let lower = line.lowercased()
+            if lower.contains("error") || lower.contains("fatal") || lower.contains("failed")
+                || lower.contains("no such host") || lower.contains("timeout") || lower.contains("unauthorized") {
+                candidates.append(line)
+            }
+        }
+        let raw: String
+        if !candidates.isEmpty {
+            raw = candidates.suffix(3).joined(separator: "\n")
+        } else if !stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            raw = stderr
+        } else {
+            raw = logText.split(separator: "\n").suffix(3).joined(separator: "\n")
+        }
+        guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "The sync engine stopped immediately."
+        }
+        return RcloneEngine.friendlyMessage(ShellResult(code: 1, stdout: "", stderr: raw))
     }
 
     static func clean(_ message: String) -> String {

@@ -34,6 +34,9 @@ public struct SettingsView: View {
         .onChange(of: draft) { newValue in
             model.apply(newValue)
         }
+        .onChange(of: model.settings) { newValue in
+            if newValue != draft { draft = newValue }
+        }
     }
 
     private var general: some View {
@@ -96,6 +99,12 @@ public struct SettingsView: View {
                         }
                         .buttonStyle(.bordered)
                     }
+                }
+
+                if draft.mountRootKind == .volumes && model.volumesRootReady {
+                    Label(loc.t("Finder shows drives mounted here under Locations."), systemImage: "sidebar.left")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
                 }
 
                 Text(model.volumePath(for: Drive(name: "Example", providerID: "drive", remoteName: "x")))

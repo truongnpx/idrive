@@ -23,13 +23,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var defaultBandwidth: String = ""
     public var concurrentTransfers: Int = 4
     public var checkUpdatesAutomatically: Bool = true
+    public var finderSetupDismissed: Bool = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case language, launchAtLogin, notifications, showMenuBar, mountRootKind, customMountRoot
         case autoReconnect, healthInterval, defaultCacheMode, defaultCacheMaxSize, defaultDirCacheTime
-        case defaultBandwidth, concurrentTransfers, checkUpdatesAutomatically
+        case defaultBandwidth, concurrentTransfers, checkUpdatesAutomatically, finderSetupDismissed
     }
 
     public init(from decoder: Decoder) throws {
@@ -49,6 +50,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         defaultBandwidth = try c.decodeIfPresent(String.self, forKey: .defaultBandwidth) ?? defaults.defaultBandwidth
         concurrentTransfers = try c.decodeIfPresent(Int.self, forKey: .concurrentTransfers) ?? defaults.concurrentTransfers
         checkUpdatesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .checkUpdatesAutomatically) ?? defaults.checkUpdatesAutomatically
+        finderSetupDismissed = try c.decodeIfPresent(Bool.self, forKey: .finderSetupDismissed) ?? defaults.finderSetupDismissed
     }
 }
 
