@@ -37,7 +37,7 @@ jobs:
 
   test:
     name: Build & test (macOS)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - name: Checkout
