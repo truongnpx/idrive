@@ -11,6 +11,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scripts:
+    name: Shell scripts (Linux, fast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntax-check shell scripts
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+            echo "ok: $script"
+          done
+
+      - name: Validate YAML workflows
+        run: |
+          python3 - <<'PY'
+          import glob, yaml
+          for path in sorted(glob.glob('.github/workflows/*.yml')):
+              yaml.safe_load(open(path))
+              print('ok:', path)
+          PY
+
   test:
     name: Build & test (macOS)
     runs-on: macos-15-intel
