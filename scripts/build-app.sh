@@ -34,15 +34,31 @@ MIN_MACOS="13.0"
 echo "==> Building $APP_NAME $VERSION ($BUILD_NUMBER), configuration=$CONFIG universal=$UNIVERSAL"
 
 # 1. Swift build -------------------------------------------------------------
-SWIFT_ARGS=(-c "$CONFIG")
+# SwiftPM's multi-arch `--arch a --arch b` build goes through XCBuild/PIF,
+# where `.swiftLanguageMode(.v5)` is rejected on Xcode 16.x
+# ("given: [5], supported: []") even though the CLI Tools build works.
+# Building one slice at a time uses the regular build system and works with
+# both toolchains, so for universal builds we build each slice and lipo them.
 if [[ "$UNIVERSAL" == "1" ]]; then
-  SWIFT_ARGS+=(--arch arm64 --arch x86_64)
+  SLICES=()
+  for arch in arm64 x86_64; do
+    echo "==> Building iDrive for $arch"
+    SCRATCH=".build/universal-$arch"
+    swift build -c "$CONFIG" --arch "$arch" --scratch-path "$SCRATCH"
+    BIN_DIR="$(swift build -c "$CONFIG" --arch "$arch" --scratch-path "$SCRATCH" --show-bin-path)"
+    SLICE="$BIN_DIR/iDrive"
+    [[ -f "$SLICE" ]] || { echo "error: $arch executable not found at $SLICE" >&2; exit 1; }
+    SLICES+=("$SLICE")
+  done
+  mkdir -p ".build/universal-bin"
+  EXECUTABLE=".build/universal-bin/iDrive"
+  lipo -create "${SLICES[@]}" -output "$EXECUTABLE"
+else
+  swift build -c "$CONFIG"
+  BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+  EXECUTABLE="$BIN_DIR/iDrive"
+  [[ -f "$EXECUTABLE" ]] || { echo "error: executable not found at $EXECUTABLE" >&2; exit 1; }
 fi
-
-swift build "${SWIFT_ARGS[@]}"
-BIN_DIR="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
-EXECUTABLE="$BIN_DIR/iDrive"
-[[ -f "$EXECUTABLE" ]] || { echo "error: executable not found at $EXECUTABLE" >&2; exit 1; }
 
 # 2. Icon --------------------------------------------------------------------
 ICON_PNG="$ROOT/Resources/icon-1024.png"
