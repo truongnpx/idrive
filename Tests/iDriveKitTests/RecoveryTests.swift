@@ -69,12 +69,15 @@ struct RecoveryTests {
     @Test func googleRateLimitErrorGuidesOwnClient() {
         let result = ShellResult(code: 1, stdout: "", stderr: "oauth2: \"rate_limit_exceeded\" too many requests\n")
         let message = RcloneEngine.friendlyMessage(result)
-        #expect(message == "Google Drive rate-limited rclone's shared sign-in client. Turn on “Use my own OAuth client” and enter a Google Cloud Desktop app Client ID and secret.")
+        #expect(message == "Google Drive rate-limited rclone's shared sign-in client. Open “Use your own OAuth app (optional)”, enter a Google Cloud Desktop app Client ID and secret, then sign in again.")
     }
 
-    @Test @MainActor func composerRequiresCustomGoogleClientDetails() {
+    @Test @MainActor func composerUsesSharedClientByDefaultForGoogle() {
         let google = DriveComposer(engine: RcloneEngine(), settings: AppSettings(), provider: ProviderCatalog.provider(id: "drive"))
-        #expect(google.useCustomClient)
+        #expect(!google.useCustomClient)
+        #expect(google.customClientReady)
+        #expect(google.canSignIn)
+        google.useCustomClient = true
         #expect(!google.customClientReady)
         #expect(!google.canSignIn)
         google.clientID = "id.apps.googleusercontent.com"

@@ -211,18 +211,35 @@ public struct AddDriveSheet: View {
                         .lineLimit(2)
                 }
 
-                if composer.provider.id == "drive" {
-                    googleOAuthClientSection
-                } else if case .oauth(let allowsCustom) = composer.provider.auth, allowsCustom {
+                if case .oauth(let allowsCustom) = composer.provider.auth, allowsCustom {
                     DisclosureGroup(isExpanded: $showCustomClient) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Toggle(loc.t("Use my own OAuth client (optional)"), isOn: $composer.useCustomClient)
+                            Toggle(loc.t("Use my own OAuth client"), isOn: $composer.useCustomClient)
                                 .font(.system(size: 11))
                             if composer.useCustomClient {
                                 TextField(loc.t("Client ID"), text: $composer.clientID)
                                     .textFieldStyle(.roundedBorder)
                                 SecureField(loc.t("Client secret"), text: $composer.clientSecret)
                                     .textFieldStyle(.roundedBorder)
+                                if composer.provider.id == "drive" {
+                                    Text(loc.t("Only needed if Google says “This app has reached its sign-in rate limit”. Create a free Desktop app OAuth client:"))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(loc.t("1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret above."))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Link(destination: URL(string: "https://console.cloud.google.com/apis/credentials")!) {
+                                        Label(loc.t("Open Google Cloud Console"), systemImage: "arrow.up.right.square")
+                                            .font(.system(size: 11, weight: .medium))
+                                    }
+                                }
+                                if !composer.customClientReady {
+                                    Text(loc.t("Enter both the Client ID and Client secret to sign in."))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(Theme.warning)
+                                }
                             }
                         }
                         .padding(.top, 6)
@@ -256,58 +273,6 @@ public struct AddDriveSheet: View {
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.primary.opacity(0.03))
-        )
-    }
-
-    private var googleOAuthClientSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.warning)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(loc.t("Google limits sign-ins through rclone's shared client. Use your own free Google Cloud OAuth client (Desktop app)."))
-                        .font(.system(size: 11, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(loc.t("1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret below."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link(destination: URL(string: "https://console.cloud.google.com/apis/credentials")!) {
-                        Label(loc.t("Open Google Cloud Console"), systemImage: "arrow.up.right.square")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                }
-            }
-
-            Toggle(loc.t("Use my own OAuth client"), isOn: $composer.useCustomClient)
-                .font(.system(size: 11, weight: .medium))
-
-            if composer.useCustomClient {
-                TextField(loc.t("Client ID"), text: $composer.clientID)
-                    .textFieldStyle(.roundedBorder)
-                SecureField(loc.t("Client secret"), text: $composer.clientSecret)
-                    .textFieldStyle(.roundedBorder)
-                if !composer.customClientReady {
-                    Text(loc.t("Enter both the Client ID and Client secret to sign in."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(Theme.warning)
-                }
-            } else {
-                Text(loc.t("The shared client may fail with “This app has reached its sign-in rate limit”."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.warning)
-            }
-        }
-        .padding(11)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.warning.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Theme.warning.opacity(0.25), lineWidth: 1)
         )
     }
 

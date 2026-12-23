@@ -52,10 +52,8 @@ public final class DriveComposer: ObservableObject {
             self.autoMount = true
         }
         self.values = Self.defaultValues(for: chosen)
-        // Google's sign-in page now rate-limits rclone's shared OAuth client
-        // ("This app has reached its sign-in rate limit") and rclone plans to
-        // retire it during 2026, so guide users to their own client upfront.
-        self.useCustomClient = chosen.id == "drive"
+        // One-click sign-in uses rclone's shared client. Users can optionally
+        // enter their own OAuth client under "Use your own OAuth app".
     }
 
     public var isEditing: Bool { existing != nil }
@@ -88,7 +86,7 @@ public final class DriveComposer: ObservableObject {
         provider = newProvider
         token = nil
         values = Self.defaultValues(for: newProvider)
-        useCustomClient = newProvider.id == "drive"
+        useCustomClient = false
         statusText = nil
         errorMessage = nil
         if name.isEmpty || ProviderCatalog.all.contains(where: { $0.name == name }) || takenNames.contains(name) {
@@ -188,14 +186,18 @@ public final class DriveComposer: ObservableObject {
                 errorMessage = Localizer.shared.t("Not signed in")
                 return nil
             }
-            params["token"] = token
             if useCustomClient {
                 let customID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
                 let customSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !customID.isEmpty {
-                    params["client_id"] = customID
-                    params["client_secret"] = customSecret
+                guard !customID.isEmpty, !customSecret.isEmpty else {
+                    errorMessage = Localizer.shared.t("Enter both the OAuth Client ID and Client secret.")
+                    return nil
                 }
+                params["token"] = token
+                params["client_id"] = customID
+                params["client_secret"] = customSecret
+            } else {
+                params["token"] = token
             }
         }
 

@@ -584,7 +584,7 @@ public actor RcloneEngine {
             return "Another sign-in is still open. Close it and try again."
         }
         if lower.contains("rate limit") || lower.contains("rate_limit") || lower.contains("too many requests") || lower.contains("429") {
-            return "Google Drive rate-limited rclone's shared sign-in client. Turn on “Use my own OAuth client” and enter a Google Cloud Desktop app Client ID and secret."
+            return "Google Drive rate-limited rclone's shared sign-in client. Open “Use your own OAuth app (optional)”, enter a Google Cloud Desktop app Client ID and secret, then sign in again."
         }
         if lower.contains("sign-in timed out") {
             return "Sign-in timed out. Please try again."

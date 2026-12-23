@@ -300,20 +300,17 @@ public final class Localizer: ObservableObject {
         "The sync engine stopped immediately.": "Bộ máy đồng bộ dừng ngay khi khởi động.",
         "The volume was disconnected.": "Ổ đĩa đã bị ngắt kết nối.",
 
-        // Google Drive OAuth client setup
-        "Google limits sign-ins through rclone's shared client. Use your own free Google Cloud OAuth client (Desktop app).":
-            "Google giới hạn đăng nhập qua client dùng chung của rclone. Hãy dùng OAuth client miễn phí của riêng bạn trên Google Cloud (loại Desktop app).",
-        "1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret below.":
-            "1. Bật Google Drive API trong Google Cloud Console.\n2. Cấu hình màn hình đồng ý OAuth (External), thêm chính bạn làm người dùng thử hoặc xuất bản ứng dụng.\n3. Tạo OAuth client ID → Desktop app, rồi dán Client ID và secret vào bên dưới.",
+        // Google Drive OAuth client setup (optional fallback)
+        "Only needed if Google says “This app has reached its sign-in rate limit”. Create a free Desktop app OAuth client:":
+            "Chỉ cần khi Google báo “Ứng dụng này hiện đã đạt đến giới hạn tốc độ đăng nhập”. Hãy tạo OAuth client miễn phí loại Desktop app:",
+        "1. Enable the Google Drive API in Google Cloud Console.\n2. Configure the OAuth consent screen (External) and add yourself as a test user or publish the app.\n3. Create an OAuth client ID → Desktop app, then paste the Client ID and secret above.":
+            "1. Bật Google Drive API trong Google Cloud Console.\n2. Cấu hình màn hình đồng ý OAuth (External), thêm chính bạn làm người dùng thử hoặc xuất bản ứng dụng.\n3. Tạo OAuth client ID → Desktop app, rồi dán Client ID và secret vào bên trên.",
         "Open Google Cloud Console": "Mở Google Cloud Console",
         "Use my own OAuth client": "Dùng OAuth client riêng của tôi",
-        "Use my own OAuth client (optional)": "Dùng OAuth client riêng của tôi (tùy chọn)",
         "Enter both the Client ID and Client secret to sign in.":
             "Nhập đầy đủ Client ID và Client secret để đăng nhập.",
-        "The shared client may fail with “This app has reached its sign-in rate limit”.":
-            "Client dùng chung có thể báo lỗi “Ứng dụng này đã đạt giới hạn tốc độ đăng nhập”.",
-        "Google Drive rate-limited rclone's shared sign-in client. Turn on “Use my own OAuth client” and enter a Google Cloud Desktop app Client ID and secret.":
-            "Google Drive đã giới hạn tốc độ client đăng nhập dùng chung của rclone. Hãy bật “Dùng OAuth client riêng của tôi” và nhập Client ID cùng secret của ứng dụng Google Cloud Desktop.",
+        "Google Drive rate-limited rclone's shared sign-in client. Open “Use your own OAuth app (optional)”, enter a Google Cloud Desktop app Client ID and secret, then sign in again.":
+            "Google Drive đã giới hạn tốc độ client đăng nhập dùng chung của rclone. Hãy mở “Dùng OAuth app riêng (tuỳ chọn)”, nhập Client ID và secret của ứng dụng Google Cloud Desktop rồi đăng nhập lại.",
         "Enter both the OAuth Client ID and Client secret.":
             "Nhập đầy đủ OAuth Client ID và Client secret.",
     ]

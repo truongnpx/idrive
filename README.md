@@ -50,7 +50,7 @@ Các ứng dụng như Mountain Duck, CloudMounter hay ExpanDrive rất tiện, 
 ### Ổ đĩa & gắn kết
 - Gắn **12 nhà cung cấp** có sẵn: Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk, MEGA, Nextcloud, WebDAV, Amazon S3, Backblaze B2 và SFTP.
 - **Đăng nhập OAuth qua trình duyệt** cho Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk; các dịch vụ còn lại nhập thông tin đăng nhập / khóa truy cập trực tiếp.
-- **OAuth app riêng** (Client ID / Client secret): bắt buộc với Google Drive (client dùng chung của rclone đã bị Google giới hạn tốc độ đăng nhập và sẽ ngừng hoạt động trong 2026), tùy chọn cho OneDrive.
+- **Đăng nhập OAuth một bấm** bằng client dùng chung của rclone; **OAuth app riêng** (Client ID / Client secret) là tùy chọn cho Google Drive và OneDrive — chỉ cần khi Google báo giới hạn tốc độ đăng nhập (client dùng chung sẽ bị giới hạn nặng từ 01/04/2027).
 - **Chỉ gắn một thư mục con** của ổ đĩa (ví dụ `Projects` hoặc `Work/2026`).
 - **Tự gắn khi mở ứng dụng**, gắn / ngắt từng ổ hoặc tất cả, mở nhanh trong Finder, sao chép đường dẫn gắn.
 - **Chế độ chỉ đọc** cho từng ổ đĩa.
@@ -90,7 +90,7 @@ Các ứng dụng như Mountain Duck, CloudMounter hay ExpanDrive rất tiện, 
 
 | Nhà cung cấp | Đăng nhập | Ghi chú |
 | --- | --- | --- |
-| Google Drive | OAuth qua trình duyệt | **Dùng OAuth client riêng** (Desktop app) — bắt buộc do client dùng chung của rclone bị giới hạn |
+| Google Drive | OAuth qua trình duyệt | Đăng nhập một bấm; có thể dùng OAuth app riêng (Desktop app) nếu bị giới hạn tốc độ |
 | OneDrive | OAuth qua trình duyệt | Tài khoản cá nhân; có thể dùng OAuth app riêng |
 | Dropbox | OAuth qua trình duyệt | |
 | Box | OAuth qua trình duyệt | |
@@ -135,7 +135,7 @@ cd idrive
 # Ứng dụng cho kiến trúc máy đang dùng -> dist/iDrive.app
 make app
 
-# Hoặc bản universal + DMG -> dist/iDrive-1.0.2.dmg
+# Hoặc bản universal + DMG -> dist/iDrive-1.0.3.dmg
 make release
 
 # Mở thử
@@ -159,8 +159,8 @@ Biến môi trường hữu ích cho `scripts/build-app.sh`:
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `VERSION` | `1.0.2` | `CFBundleShortVersionString` |
-| `BUILD_NUMBER` | `3` | `CFBundleVersion` |
+| `VERSION` | `1.0.3` | `CFBundleShortVersionString` |
+| `BUILD_NUMBER` | `4` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Đường dẫn đầu ra |
 | `RCLONE_BIN` | `Vendor/rclone` | Tệp rclone đem nhúng |
 | `IDRIVE_RCLONE` | — | Biến môi trường lúc chạy: buộc iDrive dùng một rclone khác |
@@ -171,20 +171,11 @@ Biến môi trường hữu ích cho `scripts/build-app.sh`:
 2. **Chọn nhà cung cấp** trong danh sách bên trái (ví dụ Google Drive).
 3. **Đặt tên ổ đĩa** (tên hiển thị trong Finder) và tùy chọn **thư mục gốc** — ví dụ `Projects` nếu chỉ muốn gắn thư mục đó.
 4. **Kết nối tài khoản**:
-   - Với OneDrive / Dropbox / Box / pCloud / Yandex Disk: bấm **Đăng nhập bằng …**, cửa sổ trình duyệt mở ra, đăng nhập và cấp quyền. iDrive tự nhận kết quả và hiển thị *"Signed in"*.
-   - Với Google Drive: dùng OAuth client riêng của bạn như hướng dẫn ngay bên dưới, dán **Client ID** và **Client secret** rồi bấm **Đăng nhập bằng Google Drive**.
+   - Với Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk: bấm **Đăng nhập bằng …**, cửa sổ trình duyệt mở ra, đăng nhập và cấp quyền. iDrive tự nhận kết quả và hiển thị *"Signed in"*.
    - Với MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: điền các trường thông tin.
 5. Bấm **Tạo ổ đĩa** — ổ đĩa được gắn ngay và xuất hiện tại `~/iDriveVolumes/<Tên ổ>`.
 
-> ### Google Drive: tạo OAuth client riêng (miễn phí, một lần)
->
-> Google đang giới hạn tốc độ đăng nhập qua client dùng chung của rclone — trình duyệt có thể báo *“Ứng dụng này hiện đã đạt đến giới hạn tốc độ đăng nhập”*. iDrive vì thế bật sẵn mục **Dùng OAuth client riêng của tôi** cho Google Drive. Cách tạo:
->
-> 1. Mở [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → tạo/chọn một project → **APIs & Services › Library** → bật **Google Drive API**.
-> 2. **Google Auth Platform / OAuth consent screen**: chọn **External**, điền tên ứng dụng và email; thêm chính bạn vào **Test users** (hoặc bấm **Publish app** nếu muốn token không hết hạn sau 7 ngày).
-> 3. **Credentials › Create credentials › OAuth client ID** → Application type **Desktop app** → Create → dán **Client ID** và **Client secret** vào iDrive rồi bấm **Đăng nhập bằng Google Drive**.
->
-> Không cần bật thanh toán, không cần chờ Google xác minh cho nhu cầu cá nhân. Hướng dẫn gốc: [rclone.org/drive/#making-your-own-client-id](https://rclone.org/drive/#making-your-own-client-id).
+> **Google Drive:** mặc định chỉ cần bấm **Đăng nhập bằng Google Drive** (iDrive dùng client dùng chung của rclone, không cần tạo API key). Nếu trình duyệt báo *“Ứng dụng này hiện đã đạt đến giới hạn tốc độ đăng nhập”* (*“This app has reached its sign-in rate limit”*), mở **Dùng OAuth app riêng (tuỳ chọn)** ngay dưới nút đăng nhập, bật **Dùng OAuth client riêng của tôi** và làm theo 3 bước ngay trong app (có nút mở Google Cloud Console): bật Google Drive API → tạo OAuth consent screen (External) → tạo OAuth client **Desktop app**, rồi dán Client ID + Client secret và đăng nhập lại. Không cần thanh toán; cách này dùng hạn mức riêng của bạn. Client dùng chung của rclone sẽ bị Google giới hạn nặng từ **01/04/2027**.
 
 Mở Finder (`⌘⇧G` → dán đường dẫn), hoặc bấm **Ngắt kết nối / Mở trong Finder** trong ứng dụng. Ổ đĩa hoạt động như một ổ WebDAV thật: kéo thả tệp trong Finder, dùng Terminal (`ls`, `cp`, `cat`…), mở bằng mọi ứng dụng.
 
@@ -254,7 +245,7 @@ rm -rf "$HOME/iDriveVolumes"
 ## Giới hạn đã biết
 
 - **Chưa notarize** — bản phát hành trên GitHub được ký ad-hoc; lần đầu cần chuột phải › Open hoặc gỡ thuộc tính quarantine. Xem [Tự ký & notarize](#tự-ký--notarize).
-- **OAuth:** Google Drive bắt buộc dùng OAuth client riêng (Desktop app) vì client dùng chung của rclone đã bị giới hạn tốc độ và sẽ ngừng hoạt động trong 2026 — iDrive mở sẵn phần nhập Client ID/secret khi chọn Google Drive. OneDrive có thể dùng client riêng trong **Nâng cao**; Dropbox/Box/pCloud/Yandex Disk dùng client mặc định của rclone.
+- **OAuth:** Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk đăng nhập bằng client dùng chung của rclone. Nếu Google báo *“This app has reached its sign-in rate limit”*, hãy mở **Dùng OAuth app riêng (tuỳ chọn)** cho Google Drive (client dùng chung sẽ bị giới hạn nặng từ 01/04/2027). OneDrive cũng có thể dùng client riêng trong mục này.
 - **Một số tính năng đặc thù của nhà cung cấp chưa được hiển thị** (chia sẻ & phân quyền, Google Docs xuất bản trực tuyến, phiên bản tệp, thùng rác…). Bạn vẫn có thể dùng chúng qua rclone CLI với cùng `rclone.conf`.
 - **OneDrive cá nhân** được cấu hình sẵn (`drive_type = personal`); OneDrive for Business chưa có trong danh sách mẫu — có thể thêm qua `rclone.conf` và góp ý để bổ sung.
 - **Hiệu năng phụ thuộc macOS WebDAV.** WebDAV là giao thức gốc của macOS cho ổ mạng không cần kext; với tệp lớn nên dùng chế độ bộ đệm *Ghi* hoặc *Đầy đủ*.
@@ -269,9 +260,9 @@ Nếu bạn có tài khoản Apple Developer:
 # Ký bằng Developer ID + hardened runtime, rồi notarize DMG
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.2.dmg \
+xcrun notarytool submit dist/iDrive-1.0.3.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.2.dmg
+xcrun stapler staple dist/iDrive-1.0.3.dmg
 ```
 
 Với quy trình phát hành tự động, hãy thêm bước ký/notarize trước bước tạo DMG trong `.github/workflows/release.yml` (hoặc mở issue để tác giả bổ sung job tùy chọn bằng secrets).
@@ -324,13 +315,13 @@ docs/                            ARCHITECTURE.md, screenshots/
 swift test
 ```
 
-32 bài kiểm tra bao phủ: phân tích token OAuth, giải mã ngày nano giây của rclone, giải mã `RemoteEntry`, phân tích thống kê truyền tải, làm sạch tên ổ đĩa và tránh trùng đường dẫn gắn kết, so sánh phiên bản, định dạng băng thông, đọc/ghi cài đặt (kể cả JSON thiếu trường), tính toàn vẹn danh mục nhà cung cấp, breadcrumb, dịch chuỗi và dự phòng tiếng Anh, trạng thái truyền tải, chế độ bộ đệm; chẩn đoán lỗi khởi động mount (DNS, token hết hạn, rate limit Google) và thông báo tiếng Việt; yêu cầu OAuth client riêng cho Google Drive; dọn tiến trình `rclone authorize` mồ côi và hủy đăng nhập; cùng các bài chạy tiến trình thật (`/bin/echo`, `rclone version`, tiến trình trợ giúp OAuth giả lập). CI chạy trên GitHub Actions macOS mỗi khi push lên `main` hoặc mở pull request.
+32 bài kiểm tra bao phủ: phân tích token OAuth, giải mã ngày nano giây của rclone, giải mã `RemoteEntry`, phân tích thống kê truyền tải, làm sạch tên ổ đĩa và tránh trùng đường dẫn gắn kết, so sánh phiên bản, định dạng băng thông, đọc/ghi cài đặt (kể cả JSON thiếu trường), tính toàn vẹn danh mục nhà cung cấp, breadcrumb, dịch chuỗi và dự phòng tiếng Anh, trạng thái truyền tải, chế độ bộ đệm; chẩn đoán lỗi khởi động mount (DNS, token hết hạn, rate limit Google) và thông báo tiếng Việt; mặc định đăng nhập Google Drive bằng client dùng chung và kiểm tra OAuth client riêng khi bật; dọn tiến trình `rclone authorize` mồ côi và hủy đăng nhập; cùng các bài chạy tiến trình thật (`/bin/echo`, `rclone version`, tiến trình trợ giúp OAuth giả lập). CI chạy trên GitHub Actions macOS mỗi khi push lên `main` hoặc mở pull request.
 
 ### Phát hành phiên bản mới
 
 ```bash
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 Workflow **Release** (`.github/workflows/release.yml`) sẽ:

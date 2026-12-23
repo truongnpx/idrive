@@ -50,7 +50,7 @@ Apps like Mountain Duck, CloudMounter or ExpanDrive are handy, but they cost a s
 ### Drives & mounting
 - **12 built-in providers**: Google Drive, OneDrive, Dropbox, Box, pCloud, Yandex Disk, MEGA, Nextcloud, WebDAV, Amazon S3, Backblaze B2 and SFTP.
 - **Browser-based OAuth** for Google Drive, OneDrive, Dropbox, Box, pCloud and Yandex Disk; credential / key fields for the rest.
-- **Custom OAuth app** (Client ID / secret): required for Google Drive (Google rate-limits rclone's shared client and it will stop working during 2026), optional for OneDrive.
+- **One-click OAuth sign-in** using rclone's shared client; a **custom OAuth app** (Client ID / secret) is optional for Google Drive and OneDrive — only needed if Google shows its sign-in rate limit (the shared client will be heavily rate-limited from 1 April 2027).
 - Mount only a **sub-folder** of a drive (e.g. `Projects` or `Work/2026`).
 - **Auto-mount on launch**, mount / unmount one or all drives, reveal in Finder, copy mount path.
 - Per-drive **read-only** mode.
@@ -89,7 +89,7 @@ Apps like Mountain Duck, CloudMounter or ExpanDrive are handy, but they cost a s
 
 | Provider | Sign-in | Notes |
 | --- | --- | --- |
-| Google Drive | Browser OAuth | **Own OAuth client (Desktop app) required** — shared client is rate-limited |
+| Google Drive | Browser OAuth | One-click sign-in; optional own OAuth app (Desktop app) if rate-limited |
 | OneDrive | Browser OAuth | Personal accounts; custom OAuth app supported |
 | Dropbox | Browser OAuth | |
 | Box | Browser OAuth | |
@@ -134,7 +134,7 @@ cd idrive
 # App for the current architecture -> dist/iDrive.app
 make app
 
-# Or universal app + DMG -> dist/iDrive-1.0.2.dmg
+# Or universal app + DMG -> dist/iDrive-1.0.3.dmg
 make release
 
 # Try it
@@ -147,7 +147,7 @@ open dist/iDrive.app
 | `make universal` | Download both arm64 + amd64 and `lipo` them into a universal rclone |
 | `make app` | Build `dist/iDrive.app` for the host |
 | `make app-universal` | Build a universal `dist/iDrive.app` |
-| `make dmg` | Package `dist/iDrive-1.0.2.dmg` from the app |
+| `make dmg` | Package `dist/iDrive-1.0.3.dmg` from the app |
 | `make release` | Universal app + DMG in one go |
 | `make test` | Run the 32 tests (`swift-testing`) |
 | `make clean` | Remove `.build/`, `dist/`, generated icon |
@@ -156,8 +156,8 @@ Useful environment variables for `scripts/build-app.sh`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VERSION` | `1.0.2` | `CFBundleShortVersionString` |
-| `BUILD_NUMBER` | `3` | `CFBundleVersion` |
+| `VERSION` | `1.0.3` | `CFBundleShortVersionString` |
+| `BUILD_NUMBER` | `4` | `CFBundleVersion` |
 | `APP_PATH` | `dist/iDrive.app` | Output bundle path |
 | `RCLONE_BIN` | `Vendor/rclone` | rclone binary to embed |
 | `IDRIVE_RCLONE` | — | Runtime env var: force a specific rclone binary |
@@ -168,20 +168,11 @@ Useful environment variables for `scripts/build-app.sh`:
 2. Pick a **provider** on the left (e.g. Google Drive).
 3. Give the drive a **name** (shown in Finder) and optionally a **root folder** — e.g. `Projects` to mount only that sub-folder.
 4. **Connect your account**:
-   - OneDrive / Dropbox / Box / pCloud / Yandex Disk: click **Sign in with …**, finish in the browser window that opens; iDrive picks up the result and shows *Signed in*.
-   - Google Drive: use your own OAuth client as described just below, paste the **Client ID** and **Client secret**, then click **Sign in with Google Drive**.
+   - Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk: click **Sign in with …**, finish in the browser window that opens; iDrive picks up the result and shows *Signed in*.
    - MEGA / Nextcloud / WebDAV / S3 / B2 / SFTP: fill in the fields.
 5. Click **Create drive** — the volume mounts immediately at `~/iDriveVolumes/<Drive name>`.
 
-> ### Google Drive: create your own OAuth client (free, one-time)
->
-> Google rate-limits sign-ins through rclone's shared OAuth client — your browser may show *“This app has reached its sign-in rate limit”*. iDrive therefore turns on **Use my own OAuth client** for Google Drive by default. How to create one:
->
-> 1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → create or pick a project → **APIs & Services › Library** → enable the **Google Drive API**.
-> 2. **Google Auth Platform / OAuth consent screen**: choose **External**, fill in an app name and email; add yourself under **Test users** (or click **Publish app** so tokens don't expire after 7 days).
-> 3. **Credentials › Create credentials › OAuth client ID** → Application type **Desktop app** → Create → paste the **Client ID** and **Client secret** into iDrive, then click **Sign in with Google Drive**.
->
-> No billing account and no Google verification wait are needed for personal use. Original guide: [rclone.org/drive/#making-your-own-client-id](https://rclone.org/drive/#making-your-own-client-id).
+> **Google Drive:** by default just click **Sign in with Google Drive** (iDrive uses rclone's shared client — no API key needed). If the browser shows *“This app has reached its sign-in rate limit”*, open **Use your own OAuth app (optional)** just below the sign-in button, turn on **Use my own OAuth client** and follow the 3 steps shown in the app (with a button to open Google Cloud Console): enable the Google Drive API → configure the OAuth consent screen (External) → create a **Desktop app** OAuth client, then paste the Client ID + secret and sign in again. No billing or verification wait is needed; this uses your own quota. rclone's shared client will be heavily rate-limited from **1 April 2027**.
 
 Open Finder (`⌘⇧G`, paste the path) or use **Reveal in Finder** in the app. The drive behaves like any WebDAV volume: drag and drop in Finder, use it from Terminal (`ls`, `cp`, `cat`…), open files from any app.
 
@@ -249,7 +240,7 @@ rm -rf "$HOME/iDriveVolumes"
 ## Known limitations
 
 - **Not notarized** — GitHub releases are ad-hoc signed; on first launch use right-click › Open or remove the quarantine attribute. See [Signing & notarizing](#signing--notarizing).
-- **OAuth:** Google Drive requires your own OAuth client (Desktop app) because rclone's shared client is rate-limited and being retired during 2026 — the add-drive sheet opens the Client ID/secret fields for Google Drive. OneDrive supports an optional custom client under **Advanced**; Dropbox/Box/pCloud/Yandex Disk use rclone's default clients.
+- **OAuth:** Google Drive / OneDrive / Dropbox / Box / pCloud / Yandex Disk sign in through rclone's shared clients. If Google shows *“This app has reached its sign-in rate limit”*, use **Use your own OAuth app (optional)** for Google Drive (the shared client will be heavily rate-limited from 1 April 2027). OneDrive also accepts an optional custom client there.
 - **Provider-specific features are not exposed** (sharing & permissions, Google Docs online export, versions, trash…). You can still use them through the rclone CLI with the same `rclone.conf`.
 - **OneDrive personal** is preset (`drive_type = personal`); OneDrive for Business is not in the preset list yet — add it via `rclone.conf` or open an issue.
 - **Performance depends on macOS WebDAV.** Use the *Writes* or *Full* cache mode for large files.
@@ -263,9 +254,9 @@ With an Apple Developer account:
 ```bash
 codesign --force --deep --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/iDrive.app
-xcrun notarytool submit dist/iDrive-1.0.2.dmg \
+xcrun notarytool submit dist/iDrive-1.0.3.dmg \
   --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password" --wait
-xcrun stapler staple dist/iDrive-1.0.2.dmg
+xcrun stapler staple dist/iDrive-1.0.3.dmg
 ```
 
 For automated releases, add a signing/notarization step before the DMG step in `.github/workflows/release.yml` (or open an issue so an optional secrets-based job can be added).
@@ -314,13 +305,13 @@ docs/                            ARCHITECTURE.md, screenshots/
 
 ### Tests
 
-`swift test` runs 32 tests covering OAuth token parsing, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats, volume-name sanitising and mount-path collision avoidance, version comparison, bandwidth formatting, settings round-trips (including partial JSON), provider catalog integrity, breadcrumbs, localisation fallback, transfer states and cache modes — mount startup diagnostics (DNS, expired token, Google rate limit) and localisation, Google's own-client requirement, orphan `rclone authorize` cleanup and sign-in cancellation, plus real process tests (`/bin/echo`, `rclone version`, a fake OAuth helper). CI runs on GitHub Actions macOS on every push to `main` and every pull request.
+`swift test` runs 32 tests covering OAuth token parsing, rclone nanosecond dates, `RemoteEntry` decoding, transfer stats, volume-name sanitising and mount-path collision avoidance, version comparison, bandwidth formatting, settings round-trips (including partial JSON), provider catalog integrity, breadcrumbs, localisation fallback, transfer states and cache modes — mount startup diagnostics (DNS, expired token, Google rate limit) and localisation, shared-client defaults and own-client gating, orphan `rclone authorize` cleanup and sign-in cancellation, plus real process tests (`/bin/echo`, `rclone version`, a fake OAuth helper). CI runs on GitHub Actions macOS on every push to `main` and every pull request.
 
 ### Releasing
 
 ```bash
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 The **Release** workflow (`.github/workflows/release.yml`) will:
