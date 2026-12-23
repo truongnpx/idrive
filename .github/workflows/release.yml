@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, without the leading v (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Universal build & GitHub Release
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Building iDrive ${VERSION} (tag ${TAG})"
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-swiftpm-release-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-release-
+            ${{ runner.os }}-swiftpm-
+
+      - name: Test
+        run: swift test
+
+      - name: Fetch universal rclone engine
+        run: bash scripts/fetch-rclone.sh universal
+
+      - name: Build universal app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: bash scripts/build-app.sh --universal
+
+      - name: Create DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/make-dmg.sh
+
+      - name: Verify artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          DMG="dist/iDrive-${VERSION}.dmg"
+          test -f "$DMG"
+          test -f "${DMG}.sha256"
+          (cd dist && shasum -a 256 -c "iDrive-${VERSION}.dmg.sha256")
+          lipo -info dist/iDrive.app/Contents/MacOS/iDrive
+          lipo -info dist/iDrive.app/Contents/Resources/bin/rclone
+          codesign --verify --deep --strict dist/iDrive.app
+          ls -lh dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDrive-${{ steps.version.outputs.version }}
+          path: |
+            dist/iDrive-${{ steps.version.outputs.version }}.dmg
+            dist/iDrive-${{ steps.version.outputs.version }}.dmg.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          DMG="dist/iDrive-${VERSION}.dmg"
+          SUM="${DMG}.sha256"
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<EOF
+          ## iDrive ${VERSION}
+
+          Universal macOS build (Apple Silicon + Intel) for macOS 13 Ventura or later.
+
+          ### Install
+          1. Download \`iDrive-${VERSION}.dmg\` and open it.
+          2. Drag **iDrive.app** to **Applications**.
+          3. First launch: right-click **iDrive.app** > **Open**, or run:
+             \`\`\`bash
+             xattr -dr com.apple.quarantine /Applications/iDrive.app
+             \`\`\`
+
+          Builds are ad-hoc signed (not notarized). The bundled engine is rclone v1.76.1.
+
+          ### Checksum
+          See \`iDrive-${VERSION}.dmg.sha256\`.
+
+          Full documentation: https://github.com/truongnpx/idrive#readme
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading assets."
+            gh release upload "$TAG" "$DMG" "$SUM" --clobber
+          elif git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            gh release create "$TAG" "$DMG" "$SUM" --title "iDrive ${VERSION}" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$DMG" "$SUM" --title "iDrive ${VERSION}" --target "$GITHUB_SHA" --notes-file "$NOTES"
+          fi

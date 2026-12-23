@@ -1,0 +1,18 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+*.xcodeproj
+
+# Build output
+dist/
+*.dmg
+*.sha256
+
+# Vendored engine binaries — fetched by scripts/fetch-rclone.sh
+Vendor/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+*.xcuserstate
